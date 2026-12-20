@@ -43,19 +43,19 @@ PDF Studio 是 DeepSeek Harness 中一个简洁的本地优先 PDF 工作区。�
 - **导出干净的副本。** 预览和最终导出使用同一套页面模型和标注：浏览器在 PDF.js 之上渲染覆盖层，而导出则通过 pdf-lib 将相同的标注数据写入 PDF。
 - **三种界面语言。** 英文、俄文和简体中文。
 
-### 在对话旁工作
+### 💬 在对话旁工作
 
 <img src="docs/chat.svg" width="900" alt="DeepSeek Harness 聊天界面，输入框中有 PDF Studio 按钮，对话旁打开了 PDF Studio。" />
 
 点击聊天输入框中的 **PDF Studio**，即可在右侧边栏打开编辑器。聊天内容保持可见；关闭该标签页即可回到全宽对话。
 
-### 在 PDF Studio 中创建
+### ✨ 在 PDF Studio 中创建
 
 <img src="docs/pdf-studio-welcome.png" width="440" alt="一页 PDF Studio 欢迎文档，包含深色页眉、蓝色提示框、工具列表、手绘签名和 REVIEWED 图章。" />
 
 这个欢迎页最初是一张空白的 A4 页面。每个文本块、形状、手绘笔迹和图章都是在 PDF Studio 内添加后再导出的——没有导入源 PDF，也没有替换文字。[打开 PDF](examples/pdf-studio-welcome.pdf)。
 
-### 编辑前后
+### 🖼️ 编辑前后
 
 <table>
 <tr>
@@ -122,7 +122,7 @@ dsh plugin --profile web remove dsh-pdf-studio
 
 更改会自动保存到 DSH 配置。顶部栏会显示**正在保存…**、**已保存**或可重试的错误。如果在此期间项目被另一个标签页或智能体编辑过，你会看到**已在其他位置更改**的选项：重新加载最新版本，或保留你的版本。
 
-### 键盘快捷键
+### ⌨️ 键盘快捷键
 
 | 操作 | 快捷键 |
 | --- | --- |
@@ -178,7 +178,7 @@ pdf_studio_edit({
 pdf_studio_export({ project_id, output_path: "quarterly-field-report-reviewed.pdf" })
 ```
 
-## PDF Studio 如何编辑 PDF
+## 🛠️ PDF Studio 如何编辑 PDF
 
 PDF Studio 会保持源页面不变，并根据显式的页面列表和一层标注来构建文档：
 
@@ -254,7 +254,7 @@ $DSH_HOME/pdf-studio/
 - `/pdf-studio-api` 下的浏览器 API 使用 DSH 的已认证 Web 路由策略。`/pdf-studio-assets` 下的 PDF.js worker 和字体资源是公开的静态文件，不包含任何项目数据。
 - Host 不会发起对外网络请求；它只提供本地面板和工具。如果智能体使用 `pdf_studio_*` 工具，工具结果会成为对话的一部分，并按照你的模型提供商的政策处理。
 
-## 各部分如何协同工作
+## 🧭 各部分如何协同工作
 
 ```mermaid
 flowchart LR
@@ -288,7 +288,7 @@ flowchart LR
 | `GET` | `/projects/:id/preview.pdf?annotations=0` | 基础页面预览 PDF；不带 `annotations=0` 时包含标注 |
 | `GET` | `/projects/:id/export.pdf` | 作为附件下载的最终带标注 PDF |
 
-## 开发
+## ⚙️ 开发
 
 ```sh
 npm ci
@@ -327,7 +327,7 @@ dsh-pdf-studio/
 └── icon.svg
 ```
 
-## 致谢
+## 🙏 致谢
 
 PDF Studio 得益于出色的开源工作：
 

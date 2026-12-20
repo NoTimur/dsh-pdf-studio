@@ -43,19 +43,19 @@ Your agent can work on the same projects through five `pdf_studio_*` tools: crea
 - **Export a clean copy.** Preview and final export share the same page model and annotations: the browser renders overlays on top of PDF.js, while export burns the same annotation data into the PDF through pdf-lib.
 - **Three interface languages.** English, Russian, and Simplified Chinese.
 
-### Work beside the conversation
+### 💬 Work beside the conversation
 
 <img src="docs/chat.svg" width="900" alt="DeepSeek Harness chat with the PDF Studio button in the composer and PDF Studio open beside the conversation." />
 
 Click **PDF Studio** in the chat composer to open the editor in the right sidebar. The chat stays visible; close the tab to return to a full-width conversation.
 
-### Created in PDF Studio
+### ✨ Created in PDF Studio
 
 <img src="docs/pdf-studio-welcome.png" width="440" alt="A one-page PDF Studio welcome document with a dark header, blue callout, tool list, ink signature, and REVIEWED stamp." />
 
 This welcome page began as a blank A4 sheet. Every text block, shape, ink stroke, and stamp was added inside PDF Studio and then exported — no imported source PDF and no replaced text. [Open the PDF](examples/pdf-studio-welcome.pdf).
 
-### Before and after
+### 🖼️ Before and after
 
 <table>
 <tr>
@@ -122,7 +122,7 @@ Your projects stay in `$DSH_HOME/pdf-studio` unless you remove that directory yo
 
 Changes are saved to the DSH profile automatically. The header shows **Saving…**, **Saved**, or a retryable error. If the project was edited in another tab or by the agent in the meantime, you get a **Changed elsewhere** choice: reload the latest version or keep your version.
 
-### Keyboard shortcuts
+### ⌨️ Keyboard shortcuts
 
 | Action | Shortcut |
 | --- | --- |
@@ -178,7 +178,7 @@ pdf_studio_edit({
 pdf_studio_export({ project_id, output_path: "quarterly-field-report-reviewed.pdf" })
 ```
 
-## How PDF Studio edits a PDF
+## 🛠️ How PDF Studio edits a PDF
 
 PDF Studio keeps your source pages intact and builds the document from an explicit page list plus a layer of annotations:
 
@@ -254,7 +254,7 @@ $DSH_HOME/pdf-studio/
 - The browser API under `/pdf-studio-api` uses DSH’s authenticated Web route policy. PDF.js worker/font assets under `/pdf-studio-assets` are public static files and contain no project data.
 - The Host makes no outbound network requests; it only serves the local panel and tools. If the agent uses a `pdf_studio_*` tool, the tool result becomes part of the conversation and is handled under your model provider’s policy.
 
-## How it fits together
+## 🧭 How it fits together
 
 ```mermaid
 flowchart LR
@@ -288,7 +288,7 @@ These routes are used by the browser panel. They live under `/pdf-studio-api`, r
 | `GET` | `/projects/:id/preview.pdf?annotations=0` | Base-page preview PDF; without `annotations=0` includes annotations |
 | `GET` | `/projects/:id/export.pdf` | Final annotated PDF as an attachment |
 
-## Development
+## ⚙️ Development
 
 ```sh
 npm ci
@@ -327,7 +327,7 @@ dsh-pdf-studio/
 └── icon.svg
 ```
 
-## Credits
+## 🙏 Credits
 
 PDF Studio stands on excellent open-source work:
 
