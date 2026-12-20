@@ -2,7 +2,7 @@
 <img src="icon.svg" width="88" height="88" alt="PDF Studio icon" />
 <h1>PDF Studio</h1>
 <p><strong>A local-first PDF editor that lives inside <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>.</strong><br />
-Open, annotate, sign, rearrange, merge, and export PDFs without leaving the harness — and let your agent work on the same projects.</p>
+Edit existing text, annotate, sign, rearrange, merge, and export PDFs without leaving the harness — from the sidebar or beside a chat — and let your agent work on the same projects.</p>
 <p>
   <a href="https://github.com/NoTimur/dsh-pdf-studio/actions/workflows/ci.yml"><img src="https://github.com/NoTimur/dsh-pdf-studio/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/NoTimur/dsh-pdf-studio/releases"><img src="https://img.shields.io/github/v/release/NoTimur/dsh-pdf-studio?style=flat-square" alt="Latest release" /></a>
@@ -10,8 +10,8 @@ Open, annotate, sign, rearrange, merge, and export PDFs without leaving the harn
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT license" /></a>
   <a href="https://github.com/NoTimur/dsh-pdf-studio/stargazers"><img src="https://img.shields.io/github/stars/NoTimur/dsh-pdf-studio?style=flat-square&amp;color=f5b942" alt="GitHub stars" /></a>
 </p>
-<img src="docs/preview.svg" width="760" alt="Illustration of the PDF Studio workspace: page thumbnails, a PDF page with a selected highlight, a drawing toolbar, and a style inspector." />
-<sub>Editor illustration · English and Russian UI · Light and dark themes</sub>
+<img src="docs/hero.svg" width="920" alt="PDF Studio workspace: thumbnails, a sample PDF page, the Edit text tool, and the style inspector." />
+<sub>Interface illustration · left sidebar or beside chat · English, Russian, and Simplified Chinese UI · Light and dark themes</sub>
 <sub><b>English</b> · <a href="README.ru.md">Русский</a></sub>
 </div>
 
@@ -21,19 +21,31 @@ PDF Studio adds a dedicated **PDF Studio** entry to the left sidebar of DeepSeek
 
 The same projects are available to the model through five `pdf_studio_*` tools. An agent can create a project from a file in the session working directory, inspect page ids and sizes, apply edits, and export the result without opening a separate PDF library or writing boilerplate code.
 
+> [!TIP]
+> **Start here.** Install once, refresh DSH Web, then open **PDF Studio** in the left sidebar. To keep the conversation in view, click the **PDF Studio** chip in the chat composer and the editor opens in the right sidebar.
+
 > [!NOTE]
 > **Local by design.** The editor and PDF generation run entirely on this machine. PDF Studio makes no outbound network requests, has no account system, and collects no telemetry. The one boundary to know about is the agent: when the model calls a `pdf_studio_*` tool, the returned project data (names, metadata, annotation text, and coordinates) becomes part of the model conversation.
 
 ## What you can do
 
 - **Open anything, drop anything.** Pick a PDF from disk or drag it onto the library. **Blank PDF** starts a one-page A4 project.
+- **Edit the text that is already there.** Choose **Edit text**, click any horizontal line on the page, and type. PDF Studio samples the surrounding background and text colour, carries over font size and weight where it can, and places a real text annotation over the line. Longer edits wrap inside the text box rather than reflowing the rest of the page.
 - **Annotate live.** Add text boxes, highlighter marks, rectangles, and freehand ink for signatures. Text wraps, uses bundled Noto Sans, and supports Latin, Cyrillic, and Greek.
+- **Open it beside the chat.** The composer's **PDF Studio** chip opens a PDF Studio tab in the right sidebar, so the conversation and the document stay side by side.
 - **Use real image stamps.** Insert PNG or JPEG logos, signatures, and stamps, with adjustable opacity.
 - **Direct manipulation.** Select an annotation, drag it, resize it from eight handles, nudge it with the keyboard, or edit its style in the inspector.
 - **Organize pages.** Rotate, delete, duplicate, reorder by drag and drop, insert blank pages, and merge another PDF into the document.
 - **Edit properties.** Change the project name and PDF title, author, subject, and keywords. The visible metadata is written to the export.
 - **Work without fear.** Undo/redo, autosave with an unsaved-changes guard, and optimistic revision checks protect your edits. Conflicts with another tab or an agent are surfaced instead of silently overwritten.
 - **Export a clean copy.** Preview and final export share the same page model and annotations: the browser renders overlays on top of PDF.js, while export burns the same annotation data into the PDF through pdf-lib.
+- **Three interface languages.** English, Russian, and Simplified Chinese.
+
+### Work beside the conversation
+
+<img src="docs/chat.svg" width="900" alt="DeepSeek Harness chat with the PDF Studio button in the composer and PDF Studio open beside the conversation." />
+
+Click **PDF Studio** in the chat composer to open the editor in the right sidebar. The chat stays visible; close the tab to return to a full-width conversation.
 
 ### Before and after
 
@@ -92,9 +104,9 @@ Your projects stay in `$DSH_HOME/pdf-studio` unless you remove that directory yo
 
 ## Quick start
 
-1. Click **PDF Studio** in the left sidebar.
+1. Click **PDF Studio** in the left sidebar, or click the **PDF Studio** chip in a chat composer to open it beside the conversation.
 2. Open a PDF or drag it onto the library. For a quick test, use the bundled [sample report](examples/quarterly-field-report.pdf).
-3. Pick a tool in the toolbar — **Select**, **Text**, **Highlight**, **Rectangle**, **Draw**, or **Image** — and work directly on the page.
+3. Pick a tool — **Select**, **Edit text**, **Text**, **Highlight**, **Rectangle**, **Draw**, or **Image** — and work directly on the page.
 4. Use the **Pages** rail to add, import, rotate, duplicate, delete, or drag pages into a new order.
 5. Adjust the selected annotation in the **Inspector**: color, opacity, font size, weight, alignment, stroke, or fill. With no annotation selected, the Inspector configures the active tool.
 6. Open **Document details** to edit the project name and PDF metadata, or delete the project.
@@ -106,7 +118,7 @@ Changes are saved to the DSH profile automatically. The header shows **Saving…
 
 | Action | Shortcut |
 | --- | --- |
-| Select / Text / Highlight / Rectangle / Draw / Image tool | `V` / `T` / `H` / `R` / `P` / `I` |
+| Select / Text / Edit text / Highlight / Rectangle / Draw / Image tool | `V` / `T` / `E` / `H` / `R` / `P` / `I` |
 | Delete selected annotation | `Delete` or `Backspace` |
 | Nudge selected annotation | Arrow keys (`Shift` = 10 pt) |
 | Undo / redo | `Ctrl/⌘+Z` / `Ctrl/⌘+Shift+Z` or `Ctrl/⌘+Y` |
@@ -169,7 +181,8 @@ PDF Studio keeps your source pages intact and builds the document from an explic
 
 That design is what makes page operations non-destructive and previews fast while you type. It also defines what PDF Studio does **not** do:
 
-- **It does not rewrite existing PDF text.** Text boxes, highlights, rectangles, and ink are overlays. Original page content stays as it was.
+- **It does not rewrite existing PDF text.** **Edit text** places a real text annotation over a sampled background cover; the original text stays underneath and remains searchable and extractable. Text boxes, highlights, rectangles, and ink are overlays too.
+- **Text editing is line-by-line and horizontal.** Longer edits wrap inside the text box instead of reflowing surrounding page content. Protected or scanned text still needs OCR tooling that PDF Studio does not include.
 - **A filled rectangle is not true redaction.** Covering content with a shape hides it visually, but the original text and images remain in the exported PDF and can still be extracted. Do not use PDF Studio to sanitize confidential documents.
 - **No AcroForm filling, OCR, or embedded-image editing.** Those workflows need tools PDF Studio does not include.
 - **Password-protected PDFs are rejected.** Remove the password and import the file again.
