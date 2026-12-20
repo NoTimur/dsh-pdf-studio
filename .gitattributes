@@ -1,5 +1,5 @@
 # Built bundles are committed for build-free installs; keep them out of language stats and collapse diffs.
-lib/** linguist-generated=true
-assets/pdfjs/** linguist-vendored=true
-assets/fonts/** linguist-vendored=true
+lib/** linguist-generated=true linguist-detectable=false
+assets/pdfjs/** linguist-vendored=true linguist-detectable=false
+assets/fonts/** linguist-vendored=true linguist-detectable=false
 package-lock.json linguist-generated=true
