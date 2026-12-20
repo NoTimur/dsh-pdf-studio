@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { StudioGlyph } from './icons'
 import { NS, dictionaries, type PdfStudioLocaleKey, type PdfStudioTranslate } from './locales'
 import { PdfStudioPage } from './PdfStudioPage'
+import { registerChatIntegration } from './chat-integration'
 
 const PANEL_ID = 'pdf-studio' as MainPanelId
 
@@ -45,4 +46,5 @@ export function apply(ctx: ClientContext): void {
     key: PANEL_ID,
     locale: NS,
   }, PdfStudioSlot))
+  registerChatIntegration(ctx, t)
 }

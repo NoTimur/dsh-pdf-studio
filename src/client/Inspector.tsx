@@ -169,7 +169,8 @@ function TextControls({ t, value, onChange }: {
   return (
     <div className="pdfs-controls">
       <ColorField t={t} label={t('inspector.color')} value={value.color} presets={TEXT_PRESETS} onChange={color => { onChange({ color }) }} />
-      <RangeField label={t('inspector.fontSize')} value={value.fontSize} min={8} max={72} step={1} display={`${value.fontSize} pt`}
+      <RangeField label={t('inspector.fontSize')} value={value.fontSize} min={Math.min(8, value.fontSize)}
+        max={Math.max(72, value.fontSize)} step={0.1} display={`${value.fontSize} pt`}
         onChange={fontSize => { onChange({ fontSize }) }} />
       <div className="pdfs-field">
         <span className="pdfs-field-label">{t('inspector.text')}</span>
@@ -326,6 +327,13 @@ export function Inspector({
             value={{ fontSize: text.fontSize, color: text.color, bold: text.bold === true, italic: text.italic === true, align: text.align ?? 'left' }}
             onChange={patch => { onChangeSelected({ ...text, ...patch }, coalesce(Object.keys(patch).join(','))) }}
           />
+          {text.background !== undefined && (
+            <>
+              <ColorField t={t} label={t('inspector.background')} value={text.background} presets={TEXT_PRESETS}
+                onChange={background => { onChangeSelected({ ...text, background }, coalesce('background')) }} />
+              {text.sourceItemIndex !== undefined && <p className="pdfs-hint">{t('inspector.replaceTextHint')}</p>}
+            </>
+          )}
           {!editing && (
             <button type="button" className="pdfs-btn pdfs-btn-secondary pdfs-btn-full" onClick={onEditText}>
               {t('inspector.editText')}

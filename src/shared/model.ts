@@ -167,6 +167,11 @@ function validateAnnotation(value: unknown): Annotation {
     case 'text': {
       if (typeof value.text !== 'string' || value.text.length > 20000) invalid('Text annotations need text of at most 20,000 characters.')
       if (value.text.trim() === '') invalid('Text annotations cannot be empty.')
+      let sourceItemIndex: number | undefined
+      if (value.sourceItemIndex !== undefined) {
+        sourceItemIndex = finiteNumber(value.sourceItemIndex, 'Text source item index', 0, 100000)
+        if (!Number.isInteger(sourceItemIndex)) invalid('Text source item index must be an integer.')
+      }
       const text: TextAnnotation = {
         ...base,
         type: 'text',
@@ -176,6 +181,10 @@ function validateAnnotation(value: unknown): Annotation {
         ...value.bold === true ? { bold: true } : {},
         ...value.italic === true ? { italic: true } : {},
         ...value.align === 'center' || value.align === 'right' ? { align: value.align } : {},
+        ...value.background === undefined || value.background === null
+          ? {}
+          : { background: colorHex(value.background, 'Text background') },
+        ...sourceItemIndex === undefined ? {} : { sourceItemIndex },
       }
       return text
     }

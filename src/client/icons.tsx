@@ -125,6 +125,15 @@ export function IconText({ size = 18, className }: IconProps) {
   return <Svg size={size} className={className}><path d="M5 5.5h14M12 5.5V19M9 19h6" /></Svg>
 }
 
+export function IconTextEdit({ size = 18, className }: IconProps) {
+  return (
+    <Svg size={size} className={className}>
+      <path d="M4.5 5.5h10M9.5 5.5v13M7.5 18.5h4" />
+      <path d="M14.2 14.2l4.1-4.1 1.7 1.7-4.1 4.1-2.2.6z" />
+    </Svg>
+  )
+}
+
 export function IconHighlight({ size = 18, className }: IconProps) {
   return <Svg size={size} className={className}><path d="M5 19h14M8 15.5l8.6-9.2 2.2 2.1L10.2 17.6 7 18z" /><path d="M8 15.5l2.2 2.1" /></Svg>
 }

@@ -211,6 +211,8 @@ function annotationSummary(annotation: Annotation) {
       bold: annotation.bold === true,
       italic: annotation.italic === true,
       align: annotation.align ?? 'left',
+      background: annotation.background ?? null,
+      sourceItemIndex: annotation.sourceItemIndex ?? null,
       opacity: annotation.opacity,
     }
   }
@@ -277,7 +279,7 @@ type EditOperation =
   | { kind: 'remove_annotations'; annotation_ids: string[] }
   | { kind: 'import_pdf'; file_path: string; index?: number }
   | { kind: 'add_image'; page_id: string; file_path: string; x: number; y: number; width?: number; height?: number; opacity?: number }
-  | { kind: 'add_text'; page_id: string; text: string; x: number; y: number; width: number; font_size?: number; color?: string; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; opacity?: number }
+  | { kind: 'add_text'; page_id: string; text: string; x: number; y: number; width: number; font_size?: number; color?: string; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; opacity?: number; background?: string }
   | { kind: 'add_highlight'; page_id: string; x: number; y: number; width: number; height: number; color?: string; opacity?: number }
   | { kind: 'add_rect'; page_id: string; x: number; y: number; width: number; height: number; stroke_color?: string; fill_color?: string | null; stroke_width?: number; opacity?: number }
   | { kind: 'add_ink'; page_id: string; points: Array<{ x: number; y: number }>; color?: string; stroke_width?: number; opacity?: number }
@@ -298,6 +300,7 @@ type EditOperation =
     stroke_color?: string
     fill_color?: string | null
     stroke_width?: number
+    background?: string | null
   }
 
 const OPERATION_DESCRIPTION = 'Ordered edits, applied atomically. Page coordinates are PDF points in the displayed page (origin top-left, y down); rotations are clockwise; to_index is the final zero-based position.'
@@ -402,6 +405,7 @@ const OPERATION_SCHEMA = {
           italic: { type: 'boolean' as const },
           align: { type: 'string' as const, enum: ['left', 'center', 'right'] },
           opacity: { type: 'number' as const, description: '0 to 1.' },
+          background: { type: 'string' as const, description: 'Optional opaque hex background behind the text, useful when covering existing page text.' },
         },
       },
       {
@@ -473,6 +477,10 @@ const OPERATION_SCHEMA = {
             description: 'New fill for a rectangle; null or an empty string removes it.',
           },
           stroke_width: { type: 'number' as const, description: 'New stroke width for a rectangle or ink annotation.' },
+          background: {
+            oneOf: [{ type: 'string' as const }, { type: 'null' as const }],
+            description: 'New background for a text annotation; null or an empty string removes it.',
+          },
         },
       },
     ],
@@ -677,6 +685,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                 const pageId = requirePageId(operation.page_id, 'page_id')
                 const fontSize = numberOr(operation.font_size, 16, 'font_size')
                 const width = numberOr(operation.width, 200, 'width')
+                const background = operation.background
                 const annotation: TextAnnotation = {
                   id: newId('an'),
                   pageId,
@@ -692,6 +701,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                   ...operation.italic === true ? { italic: true } : {},
                   ...operation.align === 'center' || operation.align === 'right' ? { align: operation.align } : {},
                   ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                  ...background === undefined || background === null || background === '' ? {} : { background },
                 }
                 annotation.height = estimateTextBoxHeight(annotation)
                 next = addAnnotation(next, annotation)
@@ -775,6 +785,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                   || operation.color !== undefined || operation.bold !== undefined || operation.italic !== undefined
                   || operation.align !== undefined || operation.opacity !== undefined
                   || operation.stroke_color !== undefined || operation.fill_color !== undefined || operation.stroke_width !== undefined
+                  || operation.background !== undefined
                 if (!hasChanges) throw new PdfStudioError('BAD_REQUEST', 'update_annotation needs at least one field to change.')
                 let updated: Annotation
                 if (existing.type === 'ink') {
@@ -823,6 +834,9 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                       ...operation.italic === undefined ? {} : { italic: operation.italic },
                       ...operation.align === undefined ? {} : { align: operation.align },
                       ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                      ...operation.background === undefined
+                        ? {}
+                        : { background: operation.background === null || operation.background === '' ? undefined : operation.background },
                     }
                   } else if (base.type === 'highlight') {
                     updated = {

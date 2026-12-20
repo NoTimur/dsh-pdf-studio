@@ -1,8 +1,14 @@
-/** UI copy for PDF Studio. English is the baseline; Chinese falls back to English; Russian is localized. */
+/** UI copy for PDF Studio. English is the baseline; Chinese and Russian are localized. */
+import { zh } from './locales.zh'
+
 export const NS = 'pdfStudio' as const
 
 export const en = {
   'panel.title': 'PDF Studio',
+  'chat.open': 'PDF Studio',
+  'chat.openTitle': 'Open PDF Studio beside this chat',
+  'chat.guideTitle': 'PDF Studio',
+  'chat.guideDescription': 'Edit PDFs beside the conversation',
   'action.backToLibrary': 'Back to library',
   'action.cancel': 'Cancel',
   'action.close': 'Close',
@@ -92,6 +98,10 @@ export const en = {
   'editor.zoomFit': 'Fit width',
   'editor.zoomValue': '{value}%',
   'editor.pagePreviewLoading': 'Rendering…',
+  'editor.editTextRuns': 'Editable text',
+  'editor.editTextRun': 'Edit text: {text}',
+  'editor.noEditableText': 'No horizontal text found on this page.',
+  'editor.textLayerError': "Could not read this page's text layer.",
   'editor.previewBlocked': 'The page preview will refresh after the project is saved.',
   'editor.sidePanelScrim': 'Close side panel',
   'editor.toolsLabel': 'Annotation tools',
@@ -102,12 +112,14 @@ export const en = {
 
   'tool.select': 'Select',
   'tool.text': 'Text',
+  'tool.editText': 'Edit text',
   'tool.highlight': 'Highlight',
   'tool.rect': 'Rectangle',
   'tool.ink': 'Draw',
   'tool.image': 'Image',
   'tool.selectHint': 'Select an annotation to move or resize it.',
   'tool.textHint': 'Click a page to add a text box.',
+  'tool.editTextHint': 'Click text on the page to replace it. Only horizontal text is supported.',
   'tool.highlightHint': 'Drag across an area to highlight it.',
   'tool.rectHint': 'Drag to draw a rectangle. A fill covers content visually but does not redact it.',
   'tool.inkHint': 'Draw with the pointer — great for signatures.',
@@ -147,6 +159,8 @@ export const en = {
   'inspector.deleteAnnotation': 'Delete annotation',
   'inspector.fontWarning': 'Noto Sans covers Latin, Cyrillic, and Greek. Emoji and CJK characters export as “?”.',
   'inspector.imageHint': 'PNG or JPEG. Drag the handles to resize it, or insert another image.',
+  'inspector.background': 'Background',
+  'inspector.replaceTextHint': 'This text replaces existing PDF text and uses its background to hide the original. The original text remains in the file.',
   'inspector.coverWarning': 'A fill hides content visually but leaves the text beneath in the PDF. This is not true redaction.',
   'inspector.placeImage': 'Place image on this page…',
   'inspector.localHint': 'Projects stay in this DSH profile. Agent tools can read and edit them when asked.',
@@ -211,6 +225,10 @@ export type PdfStudioTranslate = (key: PdfStudioLocaleKey, params?: Record<strin
 
 export const ru: Record<PdfStudioLocaleKey, string> = {
   'panel.title': 'PDF Studio',
+  'chat.open': 'PDF Studio',
+  'chat.openTitle': 'Открыть PDF Studio рядом с чатом',
+  'chat.guideTitle': 'PDF Studio',
+  'chat.guideDescription': 'Редактировать PDF рядом с диалогом',
   'action.backToLibrary': 'К библиотеке',
   'action.cancel': 'Отмена',
   'action.close': 'Закрыть',
@@ -300,6 +318,10 @@ export const ru: Record<PdfStudioLocaleKey, string> = {
   'editor.zoomFit': 'По ширине',
   'editor.zoomValue': '{value}%',
   'editor.pagePreviewLoading': 'Отрисовка…',
+  'editor.editTextRuns': 'Редактируемый текст',
+  'editor.editTextRun': 'Редактировать текст: {text}',
+  'editor.noEditableText': 'На этой странице не найден горизонтальный текст.',
+  'editor.textLayerError': 'Не удалось прочитать текстовый слой страницы.',
   'editor.previewBlocked': 'Предпросмотр страниц обновится после сохранения проекта.',
   'editor.sidePanelScrim': 'Закрыть боковую панель',
   'editor.toolsLabel': 'Инструменты аннотаций',
@@ -310,12 +332,14 @@ export const ru: Record<PdfStudioLocaleKey, string> = {
 
   'tool.select': 'Выделение',
   'tool.text': 'Текст',
+  'tool.editText': 'Редактировать текст',
   'tool.highlight': 'Маркер',
   'tool.rect': 'Прямоугольник',
   'tool.ink': 'Рисование',
   'tool.image': 'Изображение',
   'tool.selectHint': 'Выберите аннотацию, чтобы переместить её или изменить размер.',
   'tool.textHint': 'Нажмите на страницу, чтобы добавить текст.',
+  'tool.editTextHint': 'Нажмите на текст на странице, чтобы заменить его. Поддерживается только горизонтальный текст.',
   'tool.highlightHint': 'Проведите по области, чтобы выделить её маркером.',
   'tool.rectHint': 'Проведите, чтобы нарисовать прямоугольник. Заливка скрывает содержимое визуально, но не удаляет его.',
   'tool.inkHint': 'Рисуйте указателем — удобно для подписи.',
@@ -355,6 +379,8 @@ export const ru: Record<PdfStudioLocaleKey, string> = {
   'inspector.deleteAnnotation': 'Удалить аннотацию',
   'inspector.fontWarning': 'Noto Sans поддерживает латиницу, кириллицу и греческий. Эмодзи и иероглифы экспортируются как «?».',
   'inspector.imageHint': 'PNG или JPEG. Меняйте размер за маркеры или вставьте другое изображение.',
+  'inspector.background': 'Фон',
+  'inspector.replaceTextHint': 'Этот текст заменяет существующий текст PDF и скрывает оригинал цветом фона. Исходный текст остаётся в файле.',
   'inspector.coverWarning': 'Заливка скрывает содержимое визуально, но текст остаётся в PDF. Это не настоящая редакция (redaction).',
   'inspector.placeImage': 'Вставить изображение на страницу…',
   'inspector.localHint': 'Проекты хранятся в этом профиле DSH. Агент может читать и изменять их по запросу.',
@@ -414,4 +440,4 @@ export const ru: Record<PdfStudioLocaleKey, string> = {
   'error.importFailed': 'Не удалось импортировать файл: {message}',
 }
 
-export const dictionaries = { zh: en, en, ru }
+export const dictionaries = { zh, en, ru }

@@ -413,7 +413,7 @@ function AnnotationView({ annotation, scale, projectId, pageWidth, pageHeight }:
         className="pdfs-ann pdfs-ann-text"
         style={{
           ...style,
-          height: 'auto',
+          ...annotation.background === undefined ? { height: 'auto' } : { background: annotation.background },
           fontSize: `${annotation.fontSize * scale}px`,
           lineHeight: 1.35,
           color: annotation.color,
@@ -514,6 +514,7 @@ function TextEditorOverlay({ annotation, scale, t, onCancel, onCommit }: {
         fontSize: `${annotation.fontSize * scale}px`,
         lineHeight: 1.35,
         color: annotation.color,
+        ...annotation.background === undefined ? {} : { backgroundColor: annotation.background },
         fontWeight: annotation.bold === true ? 700 : 400,
         fontStyle: annotation.italic === true ? 'italic' : 'normal',
         textAlign: annotation.align ?? 'left',

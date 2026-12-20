@@ -115,6 +115,31 @@ test('annotations can be added, removed, and updated with validation', () => {
   }), (error: unknown) => isPdfStudioError(error) && error.code === 'INVALID_PROJECT')
 })
 
+test('text replacements keep their cover colour and source text item', () => {
+  const replacement: Annotation = {
+    id: 'an_replace',
+    pageId: 'pg_first',
+    type: 'text',
+    x: 40,
+    y: 40,
+    width: 200,
+    height: 28,
+    text: 'Replacement',
+    fontSize: 18,
+    color: '#ffffff',
+    background: '#0f172a',
+    sourceItemIndex: 4,
+  }
+  const validated = validateDraft({ ...draft(), annotations: [replacement] })
+  const saved = validated.annotations[0]!
+  assert.equal(saved.type, 'text')
+  assert.equal(saved.background, '#0f172a')
+  assert.equal(saved.sourceItemIndex, 4)
+  assert.throws(() => validateDraft({ ...draft(), annotations: [{ ...replacement, background: 'navy' }] }))
+  assert.throws(() => validateDraft({ ...draft(), annotations: [{ ...replacement, sourceItemIndex: -1 }] }))
+  assert.throws(() => validateDraft({ ...draft(), annotations: [{ ...replacement, sourceItemIndex: 1.5 }] }))
+})
+
 test('sources and pages are validated against each other', () => {
   const source: SourceInfo = { id: 'src_extra', name: 'extra.pdf', kind: 'pdf', size: 100, pageCount: 1 }
   const pages = pagesForSource(source, [{ width: 200, height: 200, rotation: 90 }])

@@ -80,7 +80,7 @@ test('agent tools create, inspect, edit, and export a PDF Studio project', async
     const changed = await call('pdf_studio_edit', {
       project_id: projectId,
       operations: [
-        { kind: 'update_annotation', annotation_id: textId, text: 'Tool note edited', font_size: 20, color: '#e5484d', x: 30, y: 30, bold: true },
+        { kind: 'update_annotation', annotation_id: textId, text: 'Tool note edited', font_size: 20, color: '#e5484d', background: '#ffffff', x: 30, y: 30, bold: true },
         { kind: 'update_annotation', annotation_id: highlightId, width: 140, opacity: 0.25 },
         { kind: 'update_annotation', annotation_id: imageId, x: 30, y: 130 },
         { kind: 'update_annotation', annotation_id: inkId, x: 35, y: 185, width: 60, height: 40, color: '#2563eb' },
@@ -94,6 +94,7 @@ test('agent tools create, inspect, edit, and export a PDF Studio project', async
     assert.equal(textAnnotation.fontSize, 20)
     assert.equal(textAnnotation.color, '#e5484d')
     assert.equal(textAnnotation.bold, true)
+    assert.equal(textAnnotation.background, '#ffffff')
     assert.deepEqual({ x: textAnnotation.x, y: textAnnotation.y }, { x: 30, y: 30 })
     const highlightAnnotation = reinspected.annotations.find((annotation: { id: string }) => annotation.id === highlightId)
     assert.equal(highlightAnnotation.width, 140)

@@ -1,6 +1,6 @@
 /** Editor-local types shared by the page workspace and annotation layer. */
 
-export type Tool = 'select' | 'text' | 'highlight' | 'rect' | 'ink' | 'image'
+export type Tool = 'select' | 'text' | 'edit-text' | 'highlight' | 'rect' | 'ink' | 'image'
 
 export interface Point {
   x: number

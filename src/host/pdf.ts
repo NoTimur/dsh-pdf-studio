@@ -272,6 +272,16 @@ function drawTextAnnotation(
   const color = parseColor(annotation.color)
   const lineHeight = annotation.fontSize * 1.35
   const top = displayHeight - annotation.y
+  if (annotation.background !== undefined) {
+    page.drawRectangle({
+      x: annotation.x,
+      y: displayHeight - annotation.y - annotation.height,
+      width: annotation.width,
+      height: annotation.height,
+      color: parseColor(annotation.background),
+      opacity: annotation.opacity ?? 1,
+    })
+  }
   let lineIndex = 0
   const text = sanitizeForFont(annotation.text, embedded.supported)
   for (const paragraph of text.split('\n')) {

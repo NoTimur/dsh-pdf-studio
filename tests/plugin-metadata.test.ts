@@ -33,7 +33,7 @@ test('package exports and display resources cover the Host, Client, and Plugin M
 })
 
 test('English and Russian Plugin Manager metadata has valid detail images and icons', async () => {
-  for (const language of ['en', 'ru']) {
+  for (const language of ['en', 'ru', 'zh']) {
     const locale = JSON.parse(await readFile(path('locale', `${language}.json`), 'utf8')) as {
       meta: { title: string; description: string; detail: string }
     }

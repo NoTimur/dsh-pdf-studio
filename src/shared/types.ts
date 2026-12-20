@@ -52,6 +52,10 @@ export interface TextAnnotation extends AnnotationBase {
   bold?: boolean
   italic?: boolean
   align?: 'left' | 'center' | 'right'
+  /** Opaque cover painted behind replacement text, matched from the source page. */
+  background?: string
+  /** Source PDF.js text-item index when this annotation replaces existing page text. */
+  sourceItemIndex?: number
 }
 
 export interface HighlightAnnotation extends AnnotationBase {

@@ -1,6 +1,6 @@
 {
   "name": "dsh-pdf-studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "PDF Studio — a private, local-first PDF editor for DeepSeek Harness: annotate, sign, reorganize pages, merge documents, and export finished PDFs without leaving the app.",
   "private": false,
   "type": "module",
@@ -69,9 +69,11 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
     "@deepseek-ai/dsh-client-locale": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-conversation": "^0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-layout": "^0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-renderer": "^0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-sidebar": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "^0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-slots": "^0.3.0-rc.4",
     "@deepseek-ai/dsh-host-webserver": "^0.3.0-rc.4",
     "@deepseek-ai/dsh-tools": "^0.3.0-rc.4",

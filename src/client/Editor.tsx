@@ -46,6 +46,7 @@ import {
   IconRect,
   IconRedo,
   IconText,
+  IconTextEdit,
   IconTrash,
   IconUndo,
   IconUpload,
@@ -54,6 +55,7 @@ import {
 } from './icons'
 import { Inspector } from './Inspector'
 import { PagesSidebar } from './PagesSidebar'
+import { collectExistingTextRuns, detectTextColors, type ExistingTextRun, type SampledTextColors } from './existing-text'
 import type { PdfStudioLocaleKey, PdfStudioTranslate } from './locales'
 import { useElementWidth, usePdfPageRender } from './Preview'
 import { createLoadingTask, type PDFDocumentLoadingTask, type PDFDocumentProxy } from './pdf'
@@ -109,11 +111,100 @@ const TOOL_DEFS: ReadonlyArray<{
 }> = [
   { id: 'select', label: 'tool.select', hint: 'tool.selectHint', Icon: IconCursor, shortcut: 'V' },
   { id: 'text', label: 'tool.text', hint: 'tool.textHint', Icon: IconText, shortcut: 'T' },
+  { id: 'edit-text', label: 'tool.editText', hint: 'tool.editTextHint', Icon: IconTextEdit, shortcut: 'E' },
   { id: 'highlight', label: 'tool.highlight', hint: 'tool.highlightHint', Icon: IconHighlight, shortcut: 'H' },
   { id: 'rect', label: 'tool.rect', hint: 'tool.rectHint', Icon: IconRect, shortcut: 'R' },
   { id: 'ink', label: 'tool.ink', hint: 'tool.inkHint', Icon: IconInk, shortcut: 'P' },
   { id: 'image', label: 'tool.image', hint: 'tool.imageHint', Icon: IconImage, shortcut: 'I' },
 ]
+
+let measureContext: CanvasRenderingContext2D | null | undefined
+
+function measureCanvasText(text: string, fontSize: number, bold: boolean, italic = false): number | null {
+  if (typeof document === 'undefined') return null
+  if (measureContext === undefined) {
+    const canvas = document.createElement('canvas')
+    measureContext = canvas.getContext('2d')
+  }
+  if (measureContext === null) return null
+  measureContext.font = `${italic ? 'italic ' : ''}${bold ? 700 : 400} ${fontSize}px "PDF Studio Sans", "Noto Sans", sans-serif`
+  const width = measureContext.measureText(text).width
+  return Number.isFinite(width) ? width : null
+}
+
+/** Height of wrapped PDF Studio text, using the same word wrapping as the PDF exporter. */
+function measureWrappedTextHeight(text: string, width: number, fontSize: number, bold: boolean, italic: boolean): number | null {
+  const measure = (value: string): number | null => measureCanvasText(value, fontSize, bold, italic)
+  if (measure('M') === null) return null
+  let lines = 0
+  for (const paragraph of text.split('\n')) {
+    if (paragraph === '') {
+      lines += 1
+      continue
+    }
+    const words = paragraph.split(/\s+/).filter(Boolean)
+    if (words.length === 0) {
+      lines += 1
+      continue
+    }
+    let current = ''
+    const pushWord = (word: string): void => {
+      const candidate = current === '' ? word : `${current} ${word}`
+      const candidateWidth = measure(candidate)
+      if (candidateWidth !== null && candidateWidth <= width) {
+        current = candidate
+        return
+      }
+      if (current !== '') lines += 1
+      const wordWidth = measure(word)
+      if (wordWidth !== null && wordWidth <= width) {
+        current = word
+        return
+      }
+      let fragment = ''
+      for (const character of word) {
+        const next = fragment + character
+        const nextWidth = measure(next)
+        if (fragment !== '' && nextWidth !== null && nextWidth > width) {
+          lines += 1
+          fragment = character
+        } else {
+          fragment = next
+        }
+      }
+      current = fragment
+    }
+    for (const word of words) pushWord(word)
+    if (current !== '' || words.length > 0) lines += 1
+  }
+  return Math.max(1, lines) * fontSize * 1.35 + 4
+}
+
+function sampleTextColorsFromCanvas(
+  canvas: HTMLCanvasElement | null,
+  display: { width: number; height: number },
+  run: ExistingTextRun,
+): SampledTextColors | null {
+  if (canvas === null || display.width <= 0 || display.height <= 0) return null
+  const scaleX = canvas.width / display.width
+  const scaleY = canvas.height / display.height
+  const top = run.baseline - run.fontSize * 1.06
+  const left = Math.max(0, Math.floor(run.x * scaleX))
+  const upper = Math.max(0, Math.floor(top * scaleY))
+  const right = Math.min(canvas.width, Math.ceil((run.x + run.width) * scaleX))
+  const lower = Math.min(canvas.height, Math.ceil((top + run.fontSize * 1.35 + 4) * scaleY))
+  const width = right - left
+  const height = lower - upper
+  if (width < 1 || height < 1) return null
+  try {
+    const context = canvas.getContext('2d')
+    if (context === null) return null
+    const pixels = context.getImageData(left, upper, width, height).data
+    return detectTextColors(pixels, width, height)
+  } catch {
+    return null
+  }
+}
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error' | 'conflict'
 
@@ -408,6 +499,8 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
   const [nameDraft, setNameDraft] = useState(initialProject.name)
   const [previewAttempt, setPreviewAttempt] = useState(0)
   const [pageRenderAttempt, setPageRenderAttempt] = useState(0)
+  const [existingTextRuns, setExistingTextRuns] = useState<ExistingTextRun[]>([])
+  const [existingTextStatus, setExistingTextStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [preview, setPreview] = useState<{
     status: 'loading' | 'ready' | 'error' | 'blocked'
     doc: PDFDocumentProxy | null
@@ -663,6 +756,63 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
 
   const previewReady = preview.status === 'ready' && preview.doc !== null && preview.signature === signature
 
+  // ---- Existing page text --------------------------------------------------
+  useEffect(() => {
+    if (tool !== 'edit-text' || !previewReady || preview.doc === null || selectedPageIndex < 0 || display === null) {
+      setExistingTextRuns([])
+      setExistingTextStatus('idle')
+      return
+    }
+    const doc = preview.doc
+    const pageIndex = selectedPageIndex
+    const pageWidth = display.width
+    const pageHeight = display.height
+    let cancelled = false
+    setExistingTextRuns([])
+    setExistingTextStatus('loading')
+    void (async () => {
+      try {
+        if (typeof document !== 'undefined' && document.fonts !== undefined) {
+          await Promise.allSettled([
+            document.fonts.load('400 16px "PDF Studio Sans"'),
+            document.fonts.load('700 16px "PDF Studio Sans"'),
+            document.fonts.load('italic 400 16px "PDF Studio Sans"'),
+            document.fonts.load('italic 700 16px "PDF Studio Sans"'),
+          ])
+        }
+        const page = await doc.getPage(pageIndex + 1)
+        const viewport = page.getViewport({ scale: 1 })
+        if (Math.abs(viewport.width - pageWidth) > 1.5 || Math.abs(viewport.height - pageHeight) > 1.5) {
+          throw new Error('The text layer geometry does not match the displayed page.')
+        }
+        const content = await page.getTextContent()
+        await page.getOperatorList().catch(() => undefined)
+        const fontStyles = new Map<string, { bold?: boolean; italic?: boolean } | undefined>()
+        const fontStyleFor = (fontName: string): { bold?: boolean; italic?: boolean } | undefined => {
+          if (fontStyles.has(fontName)) return fontStyles.get(fontName)
+          let style: { bold?: boolean; italic?: boolean } | undefined
+          try {
+            const font = page.commonObjs.get(fontName) as { bold?: boolean; italic?: boolean } | undefined
+            style = font === undefined ? undefined : { bold: font.bold === true, italic: font.italic === true }
+          } catch {
+            style = undefined
+          }
+          fontStyles.set(fontName, style)
+          return style
+        }
+        if (cancelled) return
+        setExistingTextRuns(collectExistingTextRuns(content, viewport, fontStyleFor))
+        setExistingTextStatus('ready')
+      } catch {
+        if (!cancelled) {
+          setExistingTextRuns([])
+          setExistingTextStatus('error')
+        }
+      }
+    })()
+    return () => { cancelled = true }
+  }, [display?.height, display?.width, preview.doc, previewReady, selectedPageIndex, tool])
+
   // ---- Main page rendering -------------------------------------------------
   const targetWidth = viewerWidth > 0 ? Math.max(160, Math.floor((viewerWidth - 48) * zoom)) : 0
   const mainRender = usePdfPageRender(
@@ -691,7 +841,27 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
   }, [showToast])
 
   const changeSelectedAnnotation = useCallback((annotation: Annotation, coalesceKey?: string): void => {
-    commitProject(replaceAnnotation(docRef.current.project, annotation), coalesceKey)
+    const current = docRef.current.project
+    const previous = current.annotations.find(candidate => candidate.id === annotation.id)
+    let next = annotation
+    if (annotation.type === 'text' && annotation.background !== undefined && previous?.type === 'text') {
+      const changed = annotation.width !== previous.width
+        || annotation.text !== previous.text
+        || annotation.fontSize !== previous.fontSize
+        || annotation.bold !== previous.bold
+        || annotation.italic !== previous.italic
+      if (changed) {
+        const measured = measureWrappedTextHeight(
+          annotation.text,
+          annotation.width,
+          annotation.fontSize,
+          annotation.bold === true,
+          annotation.italic === true,
+        )
+        if (measured !== null) next = { ...annotation, height: measured }
+      }
+    }
+    commitProject(replaceAnnotation(current, next), coalesceKey)
   }, [commitProject])
 
   const setDefaultsSafe = useCallback((next: ToolDefaults): void => {
@@ -962,7 +1132,11 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       return
     }
     if (text === annotation.text) return
-    const next: TextAnnotation = { ...annotation, text, height: estimateTextBoxHeight({ text, width: annotation.width, fontSize: annotation.fontSize }) }
+    const estimated = estimateTextBoxHeight({ text, width: annotation.width, fontSize: annotation.fontSize })
+    const height = annotation.background === undefined
+      ? estimated
+      : measureWrappedTextHeight(text, annotation.width, annotation.fontSize, annotation.bold === true, annotation.italic === true) ?? estimated
+    const next: TextAnnotation = { ...annotation, text, height }
     commitProject(replaceAnnotation(current, next))
   }, [commitProject])
 
@@ -1230,9 +1404,9 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       }
       if (event.altKey) return
       if (interactive && (key === 'delete' || key === 'backspace' || key === 'enter' || key.startsWith('arrow'))) return
-      if (key === 'v' || key === 't' || key === 'h' || key === 'r' || key === 'p' || key === 'i') {
+      if (key === 'v' || key === 't' || key === 'e' || key === 'h' || key === 'r' || key === 'p' || key === 'i') {
         event.preventDefault()
-        const map: Record<string, Tool> = { v: 'select', t: 'text', h: 'highlight', r: 'rect', p: 'ink', i: 'image' }
+        const map: Record<string, Tool> = { v: 'select', t: 'text', e: 'edit-text', h: 'highlight', r: 'rect', p: 'ink', i: 'image' }
         chooseTool(map[key]!)
         return
       }
@@ -1320,6 +1494,59 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
   const surfaceHeight = mainRender.size?.height ?? provisionalHeight
   const overlayScale = mainRender.size !== null && display !== null && display.width > 0 ? mainRender.size.width / display.width : 0
   const currentPageNumberLabel = selectedPage === null ? '' : t('editor.pageNumber', { number: selectedPageIndex + 1 })
+
+  const pickExistingText = (run: ExistingTextRun): void => {
+    if (selectedPage === null || display === null) return
+    const current = docRef.current
+    const pageId = selectedPage.id
+    const centerX = run.x + run.width / 2
+    const centerY = run.baseline - run.fontSize / 2
+    const existing = current.project.annotations.find(annotation =>
+      annotation.pageId === pageId && annotation.type === 'text' && annotation.sourceItemIndex === run.itemIndex)
+      ?? current.project.annotations.find(annotation =>
+        annotation.pageId === pageId
+        && annotation.type === 'text'
+        && annotation.background !== undefined
+        && centerX >= annotation.x
+        && centerX <= annotation.x + annotation.width
+        && centerY >= annotation.y
+        && centerY <= annotation.y + annotation.height)
+    if (existing !== undefined) {
+      newTextAnnotationRef.current = null
+      setTool('select')
+      setSelectedAnnotationId(existing.id)
+      setEditingAnnotationId(existing.id)
+      return
+    }
+    if (annotationLimitReached()) return
+    const fontSize = Math.max(4, Math.min(400, Math.round(run.fontSize * 100) / 100))
+    const measured = measureCanvasText(run.text, fontSize, run.bold === true, run.italic === true) ?? 0
+    const availableWidth = Math.max(8, display.width - Math.max(0, run.x))
+    const width = Math.min(availableWidth, Math.max(8, Math.max(run.width, measured + 2)))
+    const colors = sampleTextColorsFromCanvas(mainRender.canvasRef.current, display, run)
+    const annotation: TextAnnotation = {
+      id: newId('an'),
+      pageId,
+      type: 'text',
+      x: run.x,
+      y: run.baseline - fontSize * 1.06,
+      width,
+      height: measureWrappedTextHeight(run.text, width, fontSize, run.bold === true, run.italic === true)
+        ?? estimateTextBoxHeight({ text: run.text, width, fontSize }),
+      text: run.text,
+      fontSize,
+      color: colors?.text ?? '#111827',
+      background: colors?.background ?? '#ffffff',
+      sourceItemIndex: run.itemIndex,
+      ...run.bold === true ? { bold: true } : {},
+      ...run.italic === true ? { italic: true } : {},
+    }
+    commitProject(addAnnotationToProject(current.project, annotation))
+    newTextAnnotationRef.current = annotation.id
+    setTool('select')
+    setSelectedAnnotationId(annotation.id)
+    setEditingAnnotationId(annotation.id)
+  }
 
   return (
     <div
@@ -1563,6 +1790,36 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
                         onRequestImage={requestImage}
                         onCommitAnnotation={annotation => { changeSelectedAnnotation(annotation) }}
                       />
+                    )}
+                    {mainRender.size !== null && overlayScale > 0 && tool === 'edit-text' && previewReady && mainRender.error === null && (
+                      <div className="pdfs-text-runs" role="group" aria-label={t('editor.editTextRuns')}>
+                        {existingTextStatus === 'error' && (
+                          <div className="pdfs-text-runs-status" role="status">{t('editor.textLayerError')}</div>
+                        )}
+                        {existingTextStatus === 'ready' && existingTextRuns.length === 0 && (
+                          <div className="pdfs-text-runs-status" role="status">{t('editor.noEditableText')}</div>
+                        )}
+                        {existingTextStatus === 'ready' && existingTextRuns.map(run => (
+                          <button
+                            key={`${run.itemIndex}:${run.x}:${run.baseline}`}
+                            type="button"
+                            className="pdfs-text-run"
+                            aria-label={t('editor.editTextRun', { text: run.text.slice(0, 100) })}
+                            title={run.text.length > 100 ? `${run.text.slice(0, 100)}…` : run.text}
+                            style={{
+                              left: `${run.x * overlayScale}px`,
+                              top: `${(run.baseline - run.fontSize * 1.06) * overlayScale}px`,
+                              width: `${Math.max(8, run.width) * overlayScale}px`,
+                              height: `${run.fontSize * 1.35 * overlayScale}px`,
+                            }}
+                            onPointerDown={event => { event.stopPropagation() }}
+                            onClick={event => {
+                              event.stopPropagation()
+                              pickExistingText(run)
+                            }}
+                          />
+                        ))}
+                      </div>
                     )}
                     {mainRender.error !== null && (
                       <div className="pdfs-page-error" role="alert">

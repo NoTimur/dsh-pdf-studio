@@ -51,9 +51,11 @@ export const STYLES = `
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+.pdfs-rightbar-embed { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+.pdfs-rightbar-embed > .pdfs-page { flex: 1 1 auto; height: auto; min-height: 0; }
 .pdfs-page *, .pdfs-page *::before, .pdfs-page *::after { box-sizing: border-box; }
-.pdfs-page button, .pdfs-page input, .pdfs-page textarea, .pdfs-page select { font: inherit; }
-.pdfs-page button { color: inherit; }
+.pdfs-page :where(button, input, textarea, select) { font: inherit; }
+.pdfs-page :where(button) { color: inherit; }
 .pdfs-page button:focus-visible, .pdfs-page input:focus-visible, .pdfs-page textarea:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary);
   outline-offset: 2px;
@@ -845,6 +847,48 @@ button.pdfs-save-status.is-error:hover { background: color-mix(in srgb, var(--ds
   box-shadow: var(--pdfs-shadow-sm);
   pointer-events: none;
   backdrop-filter: blur(6px);
+}
+.pdfs-text-runs { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.pdfs-text-run {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 1px;
+  background: transparent;
+  cursor: text;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .pdfs-text-run:hover {
+    background: color-mix(in srgb, var(--pdfs-paper-accent) 12%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pdfs-paper-accent) 48%, transparent);
+  }
+}
+.pdfs-text-run:focus-visible {
+  outline: 2px solid var(--pdfs-paper-accent);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--pdfs-paper-accent) 12%, transparent);
+}
+.pdfs-text-runs-status {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  padding: 6px 11px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 92%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: var(--pdfs-shadow-sm);
+  pointer-events: none;
 }
 .pdfs-page-bar {
   position: absolute;
