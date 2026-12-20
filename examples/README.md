@@ -8,3 +8,7 @@
   with ink, and updated PDF metadata. It was produced with the installed
   `pdf_studio_*` agent tools, then rendered unchanged to the page images in
   `docs/`.
+- `pdf-studio-welcome.pdf` — a one-page sample built from a blank A4 page using
+  the installed `pdf_studio_*` tools. All of its text, shapes, stamp, ink, and
+  metadata were created in PDF Studio; no imported PDF or replaced text is
+  involved.

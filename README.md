@@ -12,14 +12,16 @@ Edit existing text, annotate, sign, rearrange, merge, and export PDFs without le
 </p>
 <img src="docs/hero.svg" width="920" alt="PDF Studio workspace: thumbnails, a sample PDF page, the Edit text tool, and the style inspector." />
 <sub>Interface illustration · left sidebar or beside chat · English, Russian, and Simplified Chinese UI · Light and dark themes</sub>
-<sub><b>English</b> · <a href="README.ru.md">Русский</a></sub>
+<sub><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="README.zh.md">简体中文</a></sub>
 </div>
 
 ---
 
-PDF Studio adds a dedicated **PDF Studio** entry to the left sidebar of DeepSeek Harness. It opens a full-page workspace where you can drop a PDF, mark it up on top of the original page, reorganize the document, and export a finished copy. Projects live in your DSH profile, so they are there the next time you open the panel.
+[Install](#install) · [Quick start](#quick-start) · [What's inside](#what-you-can-do) · [Agent tools](#agent-tools) · [Limits](#limits)
 
-The same projects are available to the model through five `pdf_studio_*` tools. An agent can create a project from a file in the session working directory, inspect page ids and sizes, apply edits, and export the result without opening a separate PDF library or writing boilerplate code.
+PDF Studio is a calm, local-first workspace for PDFs inside DeepSeek Harness. Drop in a document, edit text or mark it up, tidy the pages, and export a finished PDF. Open it from the left sidebar, or click **PDF Studio** in a chat composer to keep it beside the conversation. Projects live in your DSH profile, ready the next time you open the panel.
+
+Your agent can work on the same projects through five `pdf_studio_*` tools: create one from a session file, inspect pages and annotations, apply edits, and export. No separate PDF library or boilerplate needed.
 
 > [!TIP]
 > **Start here.** Install once, refresh DSH Web, then open **PDF Studio** in the left sidebar. To keep the conversation in view, click the **PDF Studio** chip in the chat composer and the editor opens in the right sidebar.
@@ -46,6 +48,12 @@ The same projects are available to the model through five `pdf_studio_*` tools. 
 <img src="docs/chat.svg" width="900" alt="DeepSeek Harness chat with the PDF Studio button in the composer and PDF Studio open beside the conversation." />
 
 Click **PDF Studio** in the chat composer to open the editor in the right sidebar. The chat stays visible; close the tab to return to a full-width conversation.
+
+### Created in PDF Studio
+
+<img src="docs/pdf-studio-welcome.png" width="440" alt="A one-page PDF Studio welcome document with a dark header, blue callout, tool list, ink signature, and REVIEWED stamp." />
+
+This welcome page began as a blank A4 sheet. Every text block, shape, ink stroke, and stamp was added inside PDF Studio and then exported — no imported source PDF and no replaced text. [Open the PDF](examples/pdf-studio-welcome.pdf).
 
 ### Before and after
 
