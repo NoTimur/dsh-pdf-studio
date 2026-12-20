@@ -1,0 +1,4 @@
+# PDF Studio: a local PDF workspace with a browser editor, authenticated API, and agent tools.
+- insert:
+    - id: pdf-studio
+      name: 'dsh-pdf-studio'

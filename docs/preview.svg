@@ -1,0 +1,124 @@
+<svg width="640" height="300" viewBox="0 0 640 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="pdfs-preview-bg" x1="0" y1="0" x2="640" y2="300" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0B1730" />
+      <stop offset="1" stop-color="#172C59" />
+    </linearGradient>
+    <linearGradient id="pdfs-preview-glow" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#4C8DFF" stop-opacity="0.32" />
+      <stop offset="1" stop-color="#4C8DFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="pdfs-preview-tool" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#FFFFFF" />
+      <stop offset="1" stop-color="#E8F0FE" />
+    </linearGradient>
+    <linearGradient id="pdfs-preview-button" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#4D8DFF" />
+      <stop offset="1" stop-color="#2E62E9" />
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="300" rx="26" fill="url(#pdfs-preview-bg)" />
+  <circle cx="574" cy="38" r="124" fill="url(#pdfs-preview-glow)" />
+  <circle cx="58" cy="286" r="98" fill="#F5B942" fill-opacity="0.08" />
+  <g fill="#6E93DC" fill-opacity="0.35">
+    <circle cx="30" cy="28" r="1.4" /><circle cx="46" cy="28" r="1.4" /><circle cx="62" cy="28" r="1.4" />
+    <circle cx="30" cy="46" r="1.4" /><circle cx="46" cy="46" r="1.4" /><circle cx="62" cy="46" r="1.4" />
+    <circle cx="30" cy="64" r="1.4" /><circle cx="46" cy="64" r="1.4" /><circle cx="62" cy="64" r="1.4" />
+  </g>
+
+  <rect x="32" y="40" width="64" height="224" rx="17" fill="#0A142A" fill-opacity="0.72" stroke="#2A477A" stroke-width="1" />
+  <rect x="46" y="56" width="36" height="46" rx="4" fill="#F8FBFF" />
+  <rect x="52" y="64" width="24" height="4" rx="2" fill="#B9C7DE" />
+  <rect x="52" y="73" width="17" height="3" rx="1.5" fill="#D4DDEB" />
+  <rect x="52" y="81" width="21" height="3" rx="1.5" fill="#D4DDEB" />
+  <rect x="46" y="112" width="36" height="46" rx="4" fill="#EFF5FF" stroke="#538DFF" stroke-width="2" />
+  <rect x="52" y="120" width="24" height="5" rx="2.5" fill="#FFD65C" />
+  <rect x="52" y="131" width="17" height="3" rx="1.5" fill="#A9BCDC" />
+  <rect x="52" y="139" width="21" height="3" rx="1.5" fill="#A9BCDC" />
+  <rect x="46" y="168" width="36" height="46" rx="4" fill="#F8FBFF" />
+  <rect x="52" y="176" width="24" height="4" rx="2" fill="#B9C7DE" />
+  <rect x="52" y="185" width="17" height="3" rx="1.5" fill="#D4DDEB" />
+  <rect x="52" y="193" width="21" height="3" rx="1.5" fill="#D4DDEB" />
+  <circle cx="64" cy="238" r="9" fill="#3F7DFF" />
+  <path d="M64 233.5V242.5M59.5 238H68.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+
+  <rect x="116" y="56" width="300" height="216" rx="9" fill="#060D1B" fill-opacity="0.3" />
+  <rect x="112" y="48" width="300" height="216" rx="9" fill="#FCFDFF" />
+
+  <rect x="132" y="68" width="108" height="11" rx="5.5" fill="#172A4F" />
+  <rect x="132" y="86" width="154" height="5" rx="2.5" fill="#B7C5DD" />
+  <rect x="132" y="110" width="196" height="5" rx="2.5" fill="#DCE4EF" />
+  <rect x="132" y="122" width="232" height="5" rx="2.5" fill="#DCE4EF" />
+  <rect x="128" y="138" width="156" height="18" rx="4" fill="#FFD65C" />
+  <rect x="132" y="148" width="110" height="5" rx="2.5" fill="#E8B53C" fill-opacity="0.55" />
+  <rect x="124" y="134" width="164" height="26" rx="6" stroke="#2F7CFF" stroke-width="1.5" />
+  <rect x="121" y="131" width="6" height="6" rx="1.5" fill="#FFFFFF" stroke="#2F7CFF" stroke-width="1.5" />
+  <rect x="285" y="131" width="6" height="6" rx="1.5" fill="#FFFFFF" stroke="#2F7CFF" stroke-width="1.5" />
+  <rect x="121" y="157" width="6" height="6" rx="1.5" fill="#FFFFFF" stroke="#2F7CFF" stroke-width="1.5" />
+  <rect x="285" y="157" width="6" height="6" rx="1.5" fill="#FFFFFF" stroke="#2F7CFF" stroke-width="1.5" />
+
+  <rect x="132" y="178" width="181" height="5" rx="2.5" fill="#DCE4EF" />
+  <rect x="132" y="190" width="149" height="5" rx="2.5" fill="#DCE4EF" />
+  <rect x="132" y="202" width="96" height="5" rx="2.5" fill="#DCE4EF" />
+
+  <rect x="264" y="108" width="130" height="50" rx="7" fill="#E9F2FF" stroke="#3E7BFF" stroke-width="1.2" />
+  <rect x="274" y="119" width="76" height="6" rx="3" fill="#2C66D8" />
+  <rect x="274" y="131" width="98" height="4" rx="2" fill="#7DA4EF" />
+  <rect x="274" y="140" width="64" height="4" rx="2" fill="#A6C1F6" />
+
+  <circle cx="366" cy="196" r="18" fill="#FFF4F2" fill-opacity="0.7" stroke="#E15752" stroke-width="3" />
+  <path d="M359 196.5L364 201.5L374 190.5" stroke="#E15752" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+
+  <path d="M238 246C252 224 266 252 280 228C292 208 304 250 318 230C330 213 342 242 356 226C363 218 371 223 378 232" stroke="#1F4EBF" stroke-width="3.2" stroke-linecap="round" />
+  <path d="M376 232L386 238" stroke="#1F4EBF" stroke-width="3.2" stroke-linecap="round" />
+
+  <path d="M201 140L201 172L210 164L215 175L222 172L217 161L228 160L201 140Z" fill="#FFFFFF" stroke="#172A4F" stroke-width="1.8" stroke-linejoin="round" />
+  <path d="M201 140L210 164L217 161L201 140Z" fill="#172A4F" />
+
+  <rect x="154" y="20" width="216" height="32" rx="16" fill="#060D1B" fill-opacity="0.25" />
+  <rect x="152" y="18" width="216" height="32" rx="16" fill="url(#pdfs-preview-tool)" stroke="#C4D4EE" stroke-width="1" />
+  <circle cx="176" cy="34" r="11" fill="#E8F1FF" />
+  <path d="M173 28L173 40L177 36.5L180 41L182.5 39.5L179.5 35L184 34.5L173 28Z" fill="#1D3160" />
+  <circle cx="206" cy="34" r="11" fill="#FFF1BF" />
+  <path d="M200.5 40L207 31.5L211.5 35L205 43.5L200 44.5L200.5 40Z" fill="#E3A51F" />
+  <path d="M206.2 31.8L211 35.6" stroke="#FFF1BF" stroke-width="1.4" stroke-linecap="round" />
+  <circle cx="236" cy="34" r="11" fill="#EDF3FF" />
+  <rect x="230.5" y="28.5" width="11" height="11" rx="2" stroke="#2E62D9" stroke-width="1.8" />
+  <circle cx="266" cy="34" r="11" fill="#EDF3FF" />
+  <rect x="260.5" y="28.5" width="11" height="11" rx="2" stroke="#2E62D9" stroke-width="1.8" />
+  <path d="M263 37L265.8 33.5L268 36L270.5 31.5" stroke="#2E62D9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="296" cy="34" r="11" fill="#EDF3FF" />
+  <path d="M290 38.5L291.5 34L300.5 28L303 31L294 37.5L290 38.5Z" stroke="#2E62D9" stroke-width="1.5" stroke-linejoin="round" />
+  <circle cx="326" cy="34" r="11" fill="#EDF3FF" />
+  <path d="M326 28V40M320 34H332" stroke="#2E62D9" stroke-width="1.8" stroke-linecap="round" />
+
+  <rect x="444" y="48" width="172" height="224" rx="19" fill="#060D1B" fill-opacity="0.28" />
+  <rect x="440" y="40" width="172" height="220" rx="19" fill="#F8FBFF" />
+  <rect x="458" y="58" width="84" height="10" rx="5" fill="#172A4F" />
+  <circle cx="592" cy="63" r="5" fill="#D3DDEB" />
+  <rect x="458" y="80" width="134" height="1" fill="#DCE5F2" />
+  <rect x="458" y="96" width="44" height="5" rx="2.5" fill="#9AACCA" />
+  <circle cx="467" cy="122" r="9" fill="#FFD65C" />
+  <circle cx="467" cy="122" r="11.5" stroke="#3C7BFF" stroke-width="1.6" />
+  <circle cx="491" cy="122" r="9" fill="#3F7DFF" />
+  <circle cx="515" cy="122" r="9" fill="#E15752" />
+  <circle cx="539" cy="122" r="9" fill="#22B38B" />
+  <circle cx="563" cy="122" r="9" fill="#7B5CF2" />
+  <rect x="458" y="148" width="38" height="5" rx="2.5" fill="#9AACCA" />
+  <rect x="458" y="166" width="134" height="6" rx="3" fill="#DCE5F2" />
+  <rect x="458" y="166" width="88" height="6" rx="3" fill="#3C7BFF" />
+  <circle cx="546" cy="169" r="8" fill="#FFFFFF" stroke="#3C7BFF" stroke-width="2.4" />
+  <rect x="458" y="190" width="36" height="26" rx="7" fill="#EAF2FF" stroke="#BACFEF" stroke-width="1" />
+  <rect x="467" y="199" width="18" height="8" rx="4" fill="#3E6AD8" fill-opacity="0.8" />
+  <rect x="500" y="190" width="36" height="26" rx="7" fill="#FFFFFF" stroke="#CBD8EB" stroke-width="1" />
+  <rect x="509" y="199" width="18" height="8" rx="4" fill="#B7C7DF" />
+  <rect x="542" y="190" width="36" height="26" rx="7" fill="#FFFFFF" stroke="#CBD8EB" stroke-width="1" />
+  <rect x="551" y="199" width="18" height="8" rx="4" fill="#B7C7DF" />
+  <rect x="458" y="228" width="134" height="22" rx="11" fill="url(#pdfs-preview-button)" />
+  <rect x="506" y="236" width="38" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.82" />
+
+  <path d="M485 20L487.6 26.4L494 29L487.6 31.6L485 38L482.4 31.6L476 29L482.4 26.4L485 20Z" fill="#F5C24B" fill-opacity="0.95" />
+  <circle cx="423" cy="19" r="3" fill="#5E8BF4" fill-opacity="0.8" />
+  <circle cx="410" cy="278" r="4" fill="#F5C24B" fill-opacity="0.55" />
+</svg>

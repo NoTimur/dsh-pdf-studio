@@ -1,0 +1,27 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="pdfs-page" x1="8" y1="5.5" x2="27.5" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8FBFF" />
+      <stop offset="1" stop-color="#D7E4FF" />
+    </linearGradient>
+    <linearGradient id="pdfs-fold" x1="20.5" y1="5.5" x2="28" y2="13" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9DCCFF" />
+      <stop offset="1" stop-color="#5276F2" />
+    </linearGradient>
+    <linearGradient id="pdfs-marker" x1="10.5" y1="16" x2="22" y2="20.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD764" />
+      <stop offset="1" stop-color="#F5A623" />
+    </linearGradient>
+    <linearGradient id="pdfs-ink" x1="10" y1="21" x2="24" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6B90F7" />
+      <stop offset="1" stop-color="#3D5BD9" />
+    </linearGradient>
+  </defs>
+  <path d="M20.2 5.3H10A3 3 0 0 0 7 8.3V27.7A3 3 0 0 0 10 30.7H23.3A3 3 0 0 0 26.3 27.7V11.4L20.2 5.3Z" fill="url(#pdfs-page)" stroke="#7A95DA" stroke-width="0.8" stroke-linejoin="round" />
+  <path d="M20.2 5.3V10.2A1.2 1.2 0 0 0 21.4 11.4H26.3L20.2 5.3Z" fill="url(#pdfs-fold)" />
+  <rect x="10.6" y="15.7" width="11.1" height="3.6" rx="1.8" fill="url(#pdfs-marker)" />
+  <rect x="10.6" y="21.4" width="11.1" height="1.9" rx="0.95" fill="url(#pdfs-ink)" />
+  <rect x="10.6" y="25" width="7.6" height="1.9" rx="0.95" fill="url(#pdfs-ink)" opacity="0.55" />
+  <circle cx="28.8" cy="28.2" r="4.6" fill="#3F72F2" />
+  <path d="M28.8 25.4V31M26.1 28.2H31.5" stroke="#FFFFFF" stroke-width="1.25" stroke-linecap="round" />
+</svg>
