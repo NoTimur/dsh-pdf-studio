@@ -5,6 +5,7 @@
 Открывайте, размечайте, подписывайте, меняйте порядок страниц, объединяйте и экспортируйте PDF, не покидая харнесс, — а агент может работать с теми же проектами.</p>
 <p>
   <a href="https://github.com/NoTimur/dsh-pdf-studio/actions/workflows/ci.yml"><img src="https://github.com/NoTimur/dsh-pdf-studio/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/NoTimur/dsh-pdf-studio/releases"><img src="https://img.shields.io/github/v/release/NoTimur/dsh-pdf-studio?style=flat-square" alt="Последний релиз" /></a>
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DSH-%5E0.3.0--rc.4-4f7cff?style=flat-square" alt="DSH ^0.3.0-rc.4" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="Лицензия MIT" /></a>
   <a href="https://github.com/NoTimur/dsh-pdf-studio/stargazers"><img src="https://img.shields.io/github/stars/NoTimur/dsh-pdf-studio?style=flat-square&amp;color=f5b942" alt="Звёзды GitHub" /></a>
