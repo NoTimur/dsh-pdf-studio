@@ -2,7 +2,8 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { GlobalFonts, createCanvas, loadImage } from '@napi-rs/canvas'
+import { fileURLToPath } from 'node:url'
 import { PdfStudioService } from '../src/host/service'
 import { rasterizePdfPage } from '../src/host/render'
 import { shutdownOcrWorkers } from '../src/host/ocr'
@@ -34,16 +35,26 @@ async function makeFormPdf(): Promise<Uint8Array> {
 }
 
 /** A one-page image-only PDF with large text, so OCR is exercised on a scanned page. */
+let scanFontRegistered = false
 async function makeScannedPdf(): Promise<Uint8Array> {
-  const base = await PDFDocument.create()
-  const sourcePage = base.addPage([500, 400])
-  const font = await base.embedFont(StandardFonts.HelveticaBold)
-  sourcePage.drawText('SCANNED OCR SAMPLE', { x: 30, y: 200, size: 38, font, color: rgb(0, 0, 0) })
-  const raster = await rasterizePdfPage(await base.save(), 0, 150)
+  if (!scanFontRegistered) {
+    GlobalFonts.registerFromPath(fileURLToPath(new URL('../assets/fonts/NotoSans-Bold.ttf', import.meta.url)), 'PDFStudioScan')
+    scanFontRegistered = true
+  }
+  const canvas = createCanvas(1200, 500)
+  const context = canvas.getContext('2d')
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, 1200, 500)
+  context.fillStyle = '#000000'
+  context.font = 'bold 86px "PDFStudioScan"'
+  context.fillText('SCANNED OCR SAMPLE', 70, 180)
+  context.font = 'bold 68px "PDFStudioScan"'
+  context.fillText('SECOND LINE', 70, 350)
+  const png = await canvas.encode('png')
   const scan = await PDFDocument.create()
-  const page = scan.addPage([500, 400])
-  const image = await scan.embedPng(raster.png)
-  page.drawImage(image, { x: 0, y: 0, width: 500, height: 400 })
+  const page = scan.addPage([600, 250])
+  const image = await scan.embedPng(png)
+  page.drawImage(image, { x: 0, y: 0, width: 600, height: 250 })
   return scan.save()
 }
 
