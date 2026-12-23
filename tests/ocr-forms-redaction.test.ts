@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -8,6 +8,10 @@ import { rasterizePdfPage } from '../src/host/render'
 import { shutdownOcrWorkers } from '../src/host/ocr'
 import { addAnnotation, newId, setFormFieldValue } from '../src/shared/model'
 import { extractPdfText, loadPdf, makeSamplePdf, withTempDir } from './helpers'
+
+after(async () => {
+  await shutdownOcrWorkers()
+})
 
 async function makeFormPdf(): Promise<Uint8Array> {
   const document = await PDFDocument.create()
@@ -169,7 +173,6 @@ test('OCR recognizes a scanned page and exports an invisible searchable text lay
     assert.equal(cleared.ocr?.length ?? 0, 0)
     assert.doesNotMatch((await extractPdfText((await service.buildExport(project.id)).bytes)).toUpperCase(), /SCANNED/)
   })
-  await shutdownOcrWorkers()
 })
 
 test('strikeout, underline, notes, and redaction marks export correctly', async () => {
