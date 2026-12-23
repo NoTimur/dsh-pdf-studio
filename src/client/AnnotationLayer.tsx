@@ -20,6 +20,10 @@ const TYPE_KEYS: Record<Annotation['type'], PdfStudioLocaleKey> = {
   rect: 'inspector.typeRect',
   ink: 'inspector.typeInk',
   image: 'inspector.typeImage',
+  strike: 'inspector.typeStrike',
+  underline: 'inspector.typeUnderline',
+  note: 'inspector.typeNote',
+  redact: 'inspector.typeRedact',
 }
 
 function typeLabel(t: PdfStudioTranslate, type: Annotation['type']): string {
@@ -52,7 +56,7 @@ const HANDLES: ReadonlyArray<{ key: Handle; x: number; y: number; cursor: string
 ]
 
 type Gesture =
-  | { kind: 'rect'; tool: 'highlight' | 'rect'; pointerId: number; start: Point; current: Point }
+  | { kind: 'rect'; tool: 'highlight' | 'rect' | 'strike' | 'underline' | 'redact'; pointerId: number; start: Point; current: Point }
   | { kind: 'ink'; pointerId: number; points: Point[] }
   | { kind: 'move'; pointerId: number; annotation: Annotation; start: Point; current: Annotation }
   | { kind: 'resize'; pointerId: number; annotation: Annotation; handle: Handle; start: Point; current: Annotation }
@@ -76,6 +80,10 @@ export interface AnnotationLayerProps {
   onCreateHighlight: (rect: Rect) => void
   onCreateRect: (rect: Rect) => void
   onCreateInk: (points: Point[]) => void
+  onCreateStrike: (rect: Rect) => void
+  onCreateUnderline: (rect: Rect) => void
+  onCreateRedact: (rect: Rect) => void
+  onCreateNote: (point: Point) => void
   onRequestImage: (point: Point) => void
   onCommitAnnotation: (annotation: Annotation) => void
 }
@@ -100,6 +108,10 @@ export function AnnotationLayer({
   onCreateHighlight,
   onCreateRect,
   onCreateInk,
+  onCreateStrike,
+  onCreateUnderline,
+  onCreateRedact,
+  onCreateNote,
   onRequestImage,
   onCommitAnnotation,
 }: AnnotationLayerProps) {
@@ -172,11 +184,15 @@ export function AnnotationLayer({
       onCreateText(point)
       return
     }
+    if (tool === 'note') {
+      onCreateNote(point)
+      return
+    }
     if (tool === 'image') {
       onRequestImage(point)
       return
     }
-    if (tool === 'highlight' || tool === 'rect') {
+    if (tool === 'highlight' || tool === 'rect' || tool === 'strike' || tool === 'underline' || tool === 'redact') {
       try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* pointer capture is best-effort */ }
       setGesture({ kind: 'rect', tool, pointerId: event.pointerId, start: point, current: point })
       return
@@ -185,7 +201,7 @@ export function AnnotationLayer({
       try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* pointer capture is best-effort */ }
       setGesture({ kind: 'ink', pointerId: event.pointerId, points: [point] })
     }
-  }, [editingId, interactive, onCreateText, onRequestImage, onSelect, setGesture, t, toPoint, tool])
+  }, [editingId, interactive, onCreateNote, onCreateText, onRequestImage, onSelect, setGesture, t, toPoint, tool])
 
   const onLayerPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const active = gestureRef.current
@@ -244,8 +260,16 @@ export function AnnotationLayer({
         width: snap(Math.abs(active.current.x - active.start.x)),
         height: snap(Math.abs(active.current.y - active.start.y)),
       }
+      if (active.tool === 'strike' || active.tool === 'underline') {
+        if (rect.width < 3) return
+        const rule = { ...rect, height: Math.max(2, rect.height) }
+        if (active.tool === 'strike') onCreateStrike(rule)
+        else onCreateUnderline(rule)
+        return
+      }
       if (rect.width < 3 || rect.height < 3) return
       if (active.tool === 'highlight') onCreateHighlight(rect)
+      else if (active.tool === 'redact') onCreateRedact(rect)
       else onCreateRect(rect)
       return
     }
@@ -262,7 +286,7 @@ export function AnnotationLayer({
     if (before.x !== after.x || before.y !== after.y || before.width !== after.width || before.height !== after.height) {
       onCommitAnnotation(after)
     }
-  }, [onCommitAnnotation, onCreateHighlight, onCreateInk, onCreateRect, setGesture])
+  }, [onCommitAnnotation, onCreateHighlight, onCreateInk, onCreateRect, onCreateRedact, onCreateStrike, onCreateUnderline, setGesture])
 
   const current = (annotation: Annotation): Annotation => {
     if (gesture !== null && (gesture.kind === 'move' || gesture.kind === 'resize') && gesture.current.id === annotation.id) return gesture.current
@@ -311,11 +335,18 @@ export function AnnotationLayer({
             height: `${rectDraft.height * scale}px`,
             ...(gesture?.kind === 'rect' && gesture.tool === 'highlight'
               ? { background: defaults.highlight.color, opacity: defaults.highlight.opacity }
-              : {
-                  border: `${Math.max(1, defaults.rect.strokeWidth * scale)}px solid ${defaults.rect.strokeColor}`,
-                  background: defaults.rect.fillColor ?? 'transparent',
-                  opacity: defaults.rect.opacity,
-                }),
+              : gesture?.kind === 'rect' && gesture.tool === 'redact'
+                ? { background: defaults.redact.fillColor, opacity: defaults.redact.opacity }
+                : gesture?.kind === 'rect' && (gesture.tool === 'strike' || gesture.tool === 'underline')
+                  ? {
+                      background: gesture.tool === 'strike' ? defaults.strike.color : defaults.underline.color,
+                      opacity: gesture.tool === 'strike' ? defaults.strike.opacity : defaults.underline.opacity,
+                    }
+                  : {
+                      border: `${Math.max(1, defaults.rect.strokeWidth * scale)}px solid ${defaults.rect.strokeColor}`,
+                      background: defaults.rect.fillColor ?? 'transparent',
+                      opacity: defaults.rect.opacity,
+                    }),
           }}
         />
       )}
@@ -461,6 +492,44 @@ function AnnotationView({ annotation, scale, projectId, pageWidth, pageHeight }:
           opacity={annotation.opacity ?? 1}
         />
       </svg>
+    )
+  }
+  if (annotation.type === 'strike' || annotation.type === 'underline') {
+    const thickness = Math.max(0.5, annotation.strokeWidth * scale)
+    return (
+      <span
+        className="pdfs-ann"
+        style={{
+          ...style,
+          backgroundImage: `linear-gradient(${annotation.color}, ${annotation.color})`,
+          backgroundRepeat: 'no-repeat',
+          backgroundSize: `100% ${thickness}px`,
+          backgroundPosition: annotation.type === 'strike' ? '0 50%' : '0 100%',
+          opacity: annotation.opacity ?? 1,
+        }}
+      />
+    )
+  }
+  if (annotation.type === 'note') {
+    return (
+      <div
+        className="pdfs-ann pdfs-ann-note"
+        title={annotation.text}
+        style={{ ...style, background: annotation.color, borderRadius: `${4 * scale}px`, opacity: annotation.opacity ?? 1 }}
+      >
+        <svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">
+          <path d="M5 3h9l5 5v13H5z" fill="rgba(255,255,255,.28)" />
+          <path d="M7 11h10M7 15h7" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
+      </div>
+    )
+  }
+  if (annotation.type === 'redact') {
+    return (
+      <span
+        className="pdfs-ann pdfs-ann-redact"
+        style={{ ...style, background: annotation.fillColor, outline: '1.5px dashed #e5484d', outlineOffset: '-1px' }}
+      />
     )
   }
   return (

@@ -15,6 +15,7 @@ test('package exports and display resources cover the Host, Client, and Plugin M
     files: string[]
     dsh: { bundle: { patch: string }; client: { platform: string } }
     engines: { dsh: string }
+    dependencies: Record<string, string>
   }
   assert.equal(manifest.name, 'dsh-pdf-studio')
   assert.equal(manifest.exports['.'] ?? manifest.exports['./client'], './lib/index.js')
@@ -30,6 +31,8 @@ test('package exports and display resources cover the Host, Client, and Plugin M
   for (const runtime of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml', 'icon.svg', 'assets/fonts/NotoSans-Regular.ttf', 'assets/pdfjs/pdf.worker.min.mjs']) {
     assert.equal(await exists(path(runtime)), true, `${runtime} must exist`)
   }
+  assert.equal(typeof manifest.dependencies['tesseract.js'], 'string')
+  assert.equal(typeof manifest.dependencies['@napi-rs/canvas'], 'string')
 })
 
 test('English and Russian Plugin Manager metadata has valid detail images and icons', async () => {
@@ -68,12 +71,19 @@ test('the packed surface includes every asset needed at runtime', async () => {
     'assets/pdfjs/cmaps/Adobe-Japan1-UCS2.bcmap',
     'assets/pdfjs/standard_fonts/FoxitFixed.pfb',
     'assets/pdfjs/wasm/openjpeg.wasm',
+    'assets/ocr/eng.traineddata.gz',
+    'assets/ocr/rus.traineddata.gz',
+    'assets/ocr/tesseract-core-simd-lstm.wasm',
     'docs/preview.svg',
     'docs/DETAIL.md',
     'docs/DETAIL.ru.md',
     'THIRD_PARTY_NOTICES.md',
     'licenses/pdf-lib-LICENSE.md',
     'licenses/pdfjs-dist-LICENSE.txt',
+    'licenses/tesseract.js-LICENSE.md',
+    'licenses/tesseract.js-core-LICENSE.txt',
+    'licenses/napi-rs-canvas-LICENSE.txt',
+    'licenses/tessdata-LICENSE.txt',
   ]) {
     assert.equal(await exists(path(runtime)), true, `${runtime} is part of the package surface`)
   }

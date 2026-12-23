@@ -81,6 +81,14 @@ function projectDto(project: Project): { project: Project; summary: ReturnType<t
   return { project, summary: PdfStudioService.summary(project) }
 }
 
+function pageIdsFromBody(body: Record<string, unknown>): string[] | undefined {
+  if (body.pageIds === undefined || body.pageIds === null) return undefined
+  if (!Array.isArray(body.pageIds) || body.pageIds.some(pageId => typeof pageId !== 'string')) {
+    throw new PdfStudioError('BAD_REQUEST', 'pageIds must be an array of page ids.')
+  }
+  return body.pageIds as string[]
+}
+
 function wantsAttach(value: string | null): boolean {
   return value === '1' || value === 'true'
 }
@@ -190,6 +198,47 @@ export function createPdfStudioApi(
         return
       }
 
+      if (segments.length === 3 && segments[2] === 'ocr') {
+        if (method !== 'POST') throw new PdfStudioError('BAD_REQUEST', 'Use POST to run OCR.')
+        const body = await readJson(request)
+        if (!isRecord(body)) throw new PdfStudioError('BAD_REQUEST', 'The request body must be an object.')
+        if (typeof body.language !== 'string' || body.language.trim() === '') {
+          throw new PdfStudioError('BAD_REQUEST', 'Choose an OCR language.')
+        }
+        const result = await service.runOcr(projectId, {
+          language: body.language,
+          ...pageIdsFromBody(body) === undefined ? {} : { pageIds: pageIdsFromBody(body) },
+        })
+        sendJson(response, 200, { ...projectDto(result.project), pages: result.pages })
+        return
+      }
+
+      if (segments.length === 4 && segments[2] === 'ocr' && segments[3] === 'clear') {
+        if (method !== 'POST') throw new PdfStudioError('BAD_REQUEST', 'Use POST to clear the OCR text layer.')
+        const body = await readJson(request)
+        if (!isRecord(body)) throw new PdfStudioError('BAD_REQUEST', 'The request body must be an object.')
+        const pageIds = pageIdsFromBody(body)
+        const project = await service.clearOcr(projectId, pageIds ?? [])
+        sendJson(response, 200, projectDto(project))
+        return
+      }
+
+      if (segments.length === 4 && segments[2] === 'redactions' && segments[3] === 'apply') {
+        if (method !== 'POST') throw new PdfStudioError('BAD_REQUEST', 'Use POST to apply redactions.')
+        const body = await readJson(request)
+        if (!isRecord(body)) throw new PdfStudioError('BAD_REQUEST', 'The request body must be an object.')
+        const result = await service.applyRedactions(projectId, pageIdsFromBody(body) ?? [])
+        sendJson(response, 200, { ...projectDto(result.project), pages: result.pages, applied: result.pages.length })
+        return
+      }
+
+      if (segments.length === 4 && segments[2] === 'form' && segments[3] === 'refresh') {
+        if (method !== 'POST') throw new PdfStudioError('BAD_REQUEST', 'Use POST to refresh form fields.')
+        const project = await service.refreshFormFields(projectId)
+        sendJson(response, 200, projectDto(project))
+        return
+      }
+
       if (segments.length === 3 && segments[2] === 'sources') {
         if (method !== 'POST') throw new PdfStudioError('BAD_REQUEST', 'Use POST to upload a source.')
         const bytes = await readBody(request, MAX_PDF_BYTES)
@@ -197,9 +246,18 @@ export function createPdfStudioApi(
         const attached = wantsAttach(url.searchParams.get('attach'))
         const imported = await service.importSource(projectId, bytes, name, attached)
         if (imported.project !== undefined) {
-          sendJson(response, 201, { ...projectDto(imported.project), source: imported.source, pages: imported.pages })
+          sendJson(response, 201, {
+            ...projectDto(imported.project),
+            source: imported.source,
+            pages: imported.pages,
+            ...imported.form === undefined ? {} : { form: imported.form },
+          })
         } else {
-          sendJson(response, 201, { source: imported.source, pages: imported.pages })
+          sendJson(response, 201, {
+            source: imported.source,
+            pages: imported.pages,
+            ...imported.form === undefined ? {} : { form: imported.form },
+          })
         }
         return
       }

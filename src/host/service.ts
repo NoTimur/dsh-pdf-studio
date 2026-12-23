@@ -8,10 +8,13 @@ import {
   MAX_PAGES,
   MAX_PDF_BYTES,
   MAX_PROJECT_JSON_BYTES,
+  type FormField,
+  type OcrPage,
   type PageInfo,
   type Project,
   type ProjectDraft,
   type ProjectSummary,
+  type RedactAnnotation,
   type SourceInfo,
 } from '../shared/types'
 import {
@@ -19,9 +22,14 @@ import {
   appendSourcePages,
   draftOf,
   exportFileName,
+  flattenPageToImage,
   isRecord,
   newId,
+  pageDisplaySize,
   pagesForSource,
+  removeOcr as removeOcrEntries,
+  replaceFormFields,
+  setOcrPage,
   validateDraft,
 } from '../shared/model'
 import {
@@ -30,6 +38,12 @@ import {
   imageMetadata,
   inspectPdf,
 } from './pdf'
+import { extractFormFields, fillAndFlattenSource } from './forms'
+import { parseOcrLanguage, recognizePage } from './ocr'
+import { paintRasterBoxes, rasterizeBlankPage, rasterizeImagePage, rasterizePdfPage, type RasterizedPage } from './render'
+
+const OCR_DPI = 300
+const REDACTION_DPI = 200
 
 const PROJECT_ID_PATTERN = /^prj_[a-z0-9]{8,32}$/
 const SOURCE_ID_PATTERN = /^src_[a-z0-9]{8,32}$/
@@ -37,6 +51,8 @@ const SOURCE_ID_PATTERN = /^src_[a-z0-9]{8,32}$/
 export interface ImportedSource {
   source: SourceInfo
   pages: PageInfo[]
+  /** Fillable fields discovered while importing a PDF (also merged into `project` when attached). */
+  form?: FormField[]
   /** Present when the import was made in attach mode. */
   project?: Project
 }
@@ -184,6 +200,8 @@ export class PdfStudioService {
       pages: draft.pages,
       annotations: draft.annotations,
       meta: draft.meta,
+      ...draft.ocr === undefined ? {} : { ocr: draft.ocr },
+      ...draft.form === undefined ? {} : { form: draft.form },
     }
   }
 
@@ -381,6 +399,7 @@ export class PdfStudioService {
       const name = cleanUploadName(originalName, kind)
       let source: SourceInfo
       let pages: PageInfo[] = []
+      let extractedForm: FormField[] = []
       if (kind === 'pdf') {
         const inspection = await inspectPdf(bytes)
         if (inspection.pageCount === 0) throw new PdfStudioError('INVALID_PDF', 'This PDF has no pages.')
@@ -395,6 +414,7 @@ export class PdfStudioService {
           pageCount: inspection.pageCount,
         }
         pages = pagesForSource(source, inspection.pages)
+        extractedForm = await extractFormFields(bytes, source.id, pages)
       } else {
         const meta = imageMetadata(bytes)
         source = {
@@ -408,11 +428,18 @@ export class PdfStudioService {
       }
       await this.ensureProjectDirectory(projectId)
       await this.atomicWrite(this.sourceFile(projectId, source.id, source.kind), bytes)
-      if (!attach) return { source, pages }
+      if (!attach) return { source, pages, ...extractedForm.length === 0 ? {} : { form: extractedForm } }
 
-      const nextDraft = kind === 'pdf'
-        ? appendSourcePages(draftOf(existing), source, pages)
-        : { ...draftOf(existing), sources: [...existing.sources, source] }
+      const baseDraft = draftOf(existing)
+      let nextDraft: ProjectDraft = kind === 'pdf'
+        ? appendSourcePages(baseDraft, source, pages)
+        : { ...baseDraft, sources: [...existing.sources, source] }
+      if (extractedForm.length > 0) {
+        // Field names are the project-wide key; keep the first field of a duplicated name.
+        const known = new Set((existing.form ?? []).map(field => field.name))
+        const fresh = extractedForm.filter(field => !known.has(field.name))
+        if (fresh.length > 0) nextDraft = { ...nextDraft, form: [...(existing.form ?? []), ...fresh] }
+      }
       const draft = validateDraft(nextDraft)
       const project = await this.writeProject({
         id: projectId,
@@ -421,7 +448,7 @@ export class PdfStudioService {
         createdAt: existing.createdAt,
         updatedAt: nowIso(),
       })
-      return { source, pages, project }
+      return { source, pages, project, ...extractedForm.length === 0 ? {} : { form: extractedForm } }
     })
   }
 
@@ -442,6 +469,170 @@ export class PdfStudioService {
     if (project.pages.length === 0) {
       throw new PdfStudioError('NO_PAGES', 'Add a PDF, an image, or a blank page before exporting.')
     }
+  }
+
+  private formValuesForSource(project: Project, sourceId: string): Map<string, string> {
+    const values = new Map<string, string>()
+    for (const field of project.form ?? []) {
+      if (field.sourceId === sourceId && field.value !== null) values.set(field.name, field.value)
+    }
+    return values
+  }
+
+  /** Render one project page as displayed, with form values applied to PDF sources. */
+  private async renderSourcePage(project: Project, projectId: string, page: PageInfo, dpi: number): Promise<RasterizedPage> {
+    if (page.sourceId === null) {
+      const display = pageDisplaySize(page)
+      return rasterizeBlankPage(display.width, display.height, dpi)
+    }
+    const source = project.sources.find(candidate => candidate.id === page.sourceId)
+    if (source === undefined) throw new PdfStudioError('SOURCE_NOT_FOUND', `Source "${page.sourceId}" was not found.`)
+    if (source.kind === 'image') {
+      const bytes = await this.readSourceBytes(projectId, source.id)
+      return rasterizeImagePage(bytes, page.width, page.height, dpi, { rotation: page.rotation })
+    }
+    let bytes = await this.readSourceBytes(projectId, source.id)
+    const values = this.formValuesForSource(project, source.id)
+    if (values.size > 0) bytes = await fillAndFlattenSource(bytes, values)
+    return rasterizePdfPage(bytes, page.sourcePageIndex, dpi, { rotation: page.rotation })
+  }
+
+  /**
+   * Run local OCR over the chosen pages (every page when none are named).
+   * Each page is written separately after checking that it did not change while its OCR ran.
+   */
+  async runOcr(projectId: string, options: { pageIds?: readonly string[]; language: string }): Promise<{ project: Project; pages: Array<{ pageId: string; words: number }> }> {
+    ensureProjectId(projectId)
+    const language = parseOcrLanguage(options.language)
+    const initial = await this.readStoredProject(projectId)
+    if (initial.pages.length === 0) throw new PdfStudioError('NO_PAGES', 'Add a page before running OCR.')
+    const chosen = options.pageIds === undefined || options.pageIds.length === 0
+      ? initial.pages.map(page => page.id)
+      : [...options.pageIds]
+    const known = new Set(initial.pages.map(page => page.id))
+    for (const pageId of chosen) {
+      if (!known.has(pageId)) throw new PdfStudioError('BAD_REQUEST', `Page "${pageId}" was not found.`)
+    }
+    const cachePath = join(this.root, '.ocr-cache')
+    const results: Array<{ pageId: string; words: number }> = []
+    for (const pageId of chosen) {
+      const snapshot = await this.readStoredProject(projectId)
+      const page = snapshot.pages.find(candidate => candidate.id === pageId)
+      if (page === undefined || page.sourceId === null) {
+        results.push({ pageId, words: 0 })
+        continue
+      }
+      const raster = await this.renderSourcePage(snapshot, projectId, page, OCR_DPI)
+      const words = await recognizePage(raster.png, language, cachePath, raster.scale)
+      const fingerprint = `${page.sourceId}|${page.sourcePageIndex}|${page.rotation}|${page.width}|${page.height}`
+      const stale = await this.withLock(projectId, async () => {
+        const current = await this.readStoredProject(projectId)
+        const currentPage = current.pages.find(candidate => candidate.id === pageId)
+        if (currentPage === undefined) return true
+        const nextFingerprint = `${currentPage.sourceId}|${currentPage.sourcePageIndex}|${currentPage.rotation}|${currentPage.width}|${currentPage.height}`
+        if (nextFingerprint !== fingerprint) return true
+        const entry: OcrPage = { pageId, language, words, createdAt: nowIso() }
+        const draft = validateDraft(setOcrPage(draftOf(current), entry))
+        await this.writeProject({ id: projectId, ...draft, revision: current.revision + 1, createdAt: current.createdAt, updatedAt: nowIso() })
+        return false
+      })
+      results.push({ pageId, words: stale ? 0 : words.length })
+    }
+    return { project: await this.readStoredProject(projectId), pages: results }
+  }
+
+  /** Remove the OCR text layer of the named pages, or of the whole project when none are named. */
+  async clearOcr(projectId: string, pageIds: readonly string[] = []): Promise<Project> {
+    ensureProjectId(projectId)
+    if (pageIds.length > 0) {
+      const project = await this.readStoredProject(projectId)
+      for (const pageId of pageIds) {
+        if (!project.pages.some(page => page.id === pageId)) throw new PdfStudioError('BAD_REQUEST', `Page "${pageId}" was not found.`)
+      }
+    }
+    return this.mutateProject(projectId, draft => removeOcrEntries(draft, pageIds))
+  }
+
+  /**
+   * Irreversibly burn redaction marks into the pages that carry them: rasterize the page, paint the
+   * boxes solid, and replace the page source with the returned image. The original content is no
+   * longer part of this page, so it cannot be extracted from the export.
+   */
+  async applyRedactions(projectId: string, pageIds: readonly string[] = []): Promise<{ project: Project; pages: string[] }> {
+    ensureProjectId(projectId)
+    return this.withLock(projectId, async () => {
+      const existing = await this.readStoredProject(projectId)
+      for (const pageId of pageIds) {
+        if (!existing.pages.some(page => page.id === pageId)) throw new PdfStudioError('BAD_REQUEST', `Page "${pageId}" was not found.`)
+      }
+      const marked = new Set(existing.annotations.filter(annotation => annotation.type === 'redact').map(annotation => annotation.pageId))
+      const targets = pageIds.length === 0 ? [...marked] : pageIds.filter(pageId => marked.has(pageId))
+      if (targets.length === 0) return { project: existing, pages: [] }
+      let draft = draftOf(existing)
+      const applied: string[] = []
+      for (const pageId of targets) {
+        const page = existing.pages.find(candidate => candidate.id === pageId)
+        if (page === undefined) continue
+        const marks = existing.annotations.filter((annotation): annotation is RedactAnnotation => annotation.pageId === pageId && annotation.type === 'redact')
+        if (marks.length === 0) continue
+        const raster = await this.renderSourcePage(existing, projectId, page, REDACTION_DPI)
+        const painted = await paintRasterBoxes(raster.png, raster.width, raster.height, raster.scale, marks.map(mark => ({
+          x: mark.x,
+          y: mark.y,
+          width: mark.width,
+          height: mark.height,
+          color: mark.fillColor,
+        })))
+        const source: SourceInfo = {
+          id: newId('src'),
+          name: `redacted-${pageId.slice(-6)}.png`,
+          kind: 'image',
+          size: painted.byteLength,
+          width: raster.width,
+          height: raster.height,
+        }
+        await this.atomicWrite(this.sourceFile(projectId, source.id, 'image'), painted)
+        draft = flattenPageToImage(draft, pageId, source)
+        applied.push(pageId)
+      }
+      const validated = validateDraft(draft)
+      const project = await this.writeProject({
+        id: projectId,
+        ...validated,
+        revision: existing.revision + 1,
+        createdAt: existing.createdAt,
+        updatedAt: nowIso(),
+      })
+      return { project, pages: applied }
+    })
+  }
+
+  /** Re-read the AcroForm definitions of every PDF source, keeping values already entered by name. */
+  async refreshFormFields(projectId: string): Promise<Project> {
+    ensureProjectId(projectId)
+    return this.withLock(projectId, async () => {
+      const existing = await this.readStoredProject(projectId)
+      const fields: FormField[] = []
+      for (const source of existing.sources) {
+        if (source.kind !== 'pdf') continue
+        const bytes = await this.readSourceBytes(projectId, source.id)
+        fields.push(...await extractFormFields(bytes, source.id, existing.pages))
+      }
+      const seen = new Set<string>()
+      const unique = fields.filter(field => {
+        if (seen.has(field.name)) return false
+        seen.add(field.name)
+        return true
+      })
+      const draft = validateDraft(replaceFormFields(draftOf(existing), unique))
+      return this.writeProject({
+        id: projectId,
+        ...draft,
+        revision: existing.revision + 1,
+        createdAt: existing.createdAt,
+        updatedAt: nowIso(),
+      })
+    })
   }
 
   /**

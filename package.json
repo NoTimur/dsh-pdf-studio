@@ -1,7 +1,7 @@
 {
   "name": "dsh-pdf-studio",
-  "version": "0.2.0",
-  "description": "PDF Studio — a private, local-first PDF editor for DeepSeek Harness: annotate, sign, reorganize pages, merge documents, and export finished PDFs without leaving the app.",
+  "version": "0.3.0",
+  "description": "PDF Studio — a private, local-first PDF editor for DeepSeek Harness: edit existing text, run local OCR, fill PDF forms, apply real redactions, annotate, sign, organize pages, merge documents, and export finished PDFs without leaving the app.",
   "private": false,
   "type": "module",
   "main": "./lib/index.js",
@@ -36,7 +36,11 @@
     "sign",
     "merge-pdf",
     "pdfjs",
-    "pdf-lib"
+    "pdf-lib",
+    "ocr",
+    "pdf-forms",
+    "redaction",
+    "pdf-search"
   ],
   "author": "NoTimur",
   "license": "MIT",
@@ -54,6 +58,10 @@
     "test": "tsx --test tests/*.test.ts",
     "example": "tsx scripts/make-example.ts",
     "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.100",
+    "tesseract.js": "^7.0.0"
   },
   "dsh": {
     "bundle": {
@@ -79,6 +87,8 @@
     "@deepseek-ai/dsh-host-webserver": "^0.3.0-rc.4",
     "@deepseek-ai/dsh-tools": "^0.3.0-rc.4",
     "@pdf-lib/fontkit": "^1.1.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/rus": "^1.0.0",
     "@types/node": "^24.3.0",
     "@types/react": "^18.3.24",
     "@types/react-dom": "^18.3.7",

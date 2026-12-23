@@ -1,6 +1,6 @@
 /** Same-origin API client for the PDF Studio Host routes. The DSH browser session authenticates every call. */
 import { draftOf } from '../shared/model'
-import type { PageInfo, Project, ProjectDraft, ProjectSummary, SourceInfo } from '../shared/types'
+import type { FormField, PageInfo, Project, ProjectDraft, ProjectSummary, SourceInfo } from '../shared/types'
 
 export const API_BASE = '/pdf-studio-api'
 export const ASSET_BASE = '/pdf-studio-assets'
@@ -25,8 +25,18 @@ export interface ProjectEnvelope {
 export interface SourceUploadResult {
   source: SourceInfo
   pages: PageInfo[]
+  form?: FormField[]
   project?: Project
   summary?: ProjectSummary
+}
+
+export interface OcrRunResult extends ProjectEnvelope {
+  pages: Array<{ pageId: string; words: number }>
+}
+
+export interface RedactionResult extends ProjectEnvelope {
+  pages: string[]
+  applied: number
 }
 
 async function failure(response: Response): Promise<PdfStudioApiError> {
@@ -81,6 +91,33 @@ export async function saveProject(projectId: string, revision: number, draft: Pr
 
 export async function deleteProject(projectId: string): Promise<void> {
   await request<{ ok: true }>(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' })
+}
+
+export async function runOcr(projectId: string, options: { language: string; pageIds?: string[] }): Promise<OcrRunResult> {
+  return request<OcrRunResult>(`/projects/${encodeURIComponent(projectId)}/ocr`, {
+    method: 'POST',
+    body: JSON.stringify(options),
+  })
+}
+
+export async function clearOcr(projectId: string, pageIds?: string[]): Promise<ProjectEnvelope> {
+  return request<ProjectEnvelope>(`/projects/${encodeURIComponent(projectId)}/ocr/clear`, {
+    method: 'POST',
+    body: JSON.stringify(pageIds === undefined ? {} : { pageIds }),
+  })
+}
+
+export async function applyRedactions(projectId: string, pageIds?: string[]): Promise<RedactionResult> {
+  return request<RedactionResult>(`/projects/${encodeURIComponent(projectId)}/redactions/apply`, {
+    method: 'POST',
+    body: JSON.stringify(pageIds === undefined ? {} : { pageIds }),
+  })
+}
+
+export async function refreshFormFields(projectId: string): Promise<ProjectEnvelope> {
+  return request<ProjectEnvelope>(`/projects/${encodeURIComponent(projectId)}/form/refresh`, {
+    method: 'POST',
+  })
 }
 
 export async function uploadSource(projectId: string, file: File, attach: boolean): Promise<SourceUploadResult> {

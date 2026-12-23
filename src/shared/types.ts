@@ -89,6 +89,75 @@ export type Annotation =
   | RectAnnotation
   | InkAnnotation
   | ImageAnnotation
+  | StrikeAnnotation
+  | UnderlineAnnotation
+  | NoteAnnotation
+  | RedactAnnotation
+
+/** A horizontal rule drawn through the vertical centre of its box. */
+export interface StrikeAnnotation extends AnnotationBase {
+  type: 'strike'
+  color: string
+  strokeWidth: number
+}
+
+/** A horizontal rule drawn along the bottom of its box. */
+export interface UnderlineAnnotation extends AnnotationBase {
+  type: 'underline'
+  color: string
+  strokeWidth: number
+}
+
+/** A sticky note shown as a small icon; exported as a PDF text annotation. */
+export interface NoteAnnotation extends AnnotationBase {
+  type: 'note'
+  text: string
+  color: string
+}
+
+/** Marks content for removal. Applying redactions flattens the page and removes the content. */
+export interface RedactAnnotation extends AnnotationBase {
+  type: 'redact'
+  fillColor: string
+}
+
+/** One recognized word in displayed page points (origin top-left). */
+export interface OcrWord {
+  text: string
+  x: number
+  y: number
+  width: number
+  height: number
+  /** Tesseract confidence from 0 to 100. */
+  confidence: number
+}
+
+/** The OCR text layer of one page. */
+export interface OcrPage {
+  pageId: string
+  language: string
+  words: OcrWord[]
+  createdAt: string
+}
+
+export type FormFieldType = 'text' | 'checkbox' | 'radio' | 'select' | 'signature' | 'unknown'
+
+/** A fillable AcroForm field of one source PDF, positioned in displayed page points. */
+export interface FormField {
+  name: string
+  type: FormFieldType
+  sourceId: string
+  /** First project page that shows this field; null when no page uses it. */
+  pageId: string | null
+  rect: { x: number; y: number; width: number; height: number } | null
+  options: string[]
+  /** Text value, checkbox "true"/"false", radio/dropdown option name, or null when untouched. */
+  value: string | null
+  readOnly: boolean
+  required: boolean
+  multiline?: boolean
+  maxLength?: number
+}
 
 export type AnnotationType = Annotation['type']
 
@@ -109,6 +178,8 @@ export interface Project {
   pages: PageInfo[]
   annotations: Annotation[]
   meta: ProjectMeta
+  ocr?: OcrPage[]
+  form?: FormField[]
 }
 
 /** The mutable part of a project, as saved by the editor and mutated by agent tools. */
@@ -118,6 +189,8 @@ export interface ProjectDraft {
   pages: PageInfo[]
   annotations: Annotation[]
   meta: ProjectMeta
+  ocr?: OcrPage[]
+  form?: FormField[]
 }
 
 export interface ProjectSummary {

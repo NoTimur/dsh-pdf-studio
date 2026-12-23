@@ -27,6 +27,8 @@ const hostExternals = [
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-tools',
   '@deepseek-ai/dsh-host-webserver',
+  '@napi-rs/canvas',
+  'tesseract.js',
 ]
 
 await build({

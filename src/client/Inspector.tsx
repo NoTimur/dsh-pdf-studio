@@ -10,6 +10,7 @@ import {
   IconCopy,
   IconInfo,
   IconPlus,
+  IconRedact,
   IconRotateCcw,
   IconRotateCw,
   IconTrash,
@@ -32,9 +33,13 @@ import type {
   HighlightAnnotation,
   ImageAnnotation,
   InkAnnotation,
+  NoteAnnotation,
   PageInfo,
   RectAnnotation,
+  RedactAnnotation,
+  StrikeAnnotation,
   TextAnnotation,
+  UnderlineAnnotation,
 } from '../shared/types'
 
 interface InspectorProps {
@@ -46,6 +51,7 @@ interface InspectorProps {
   pageIndex: number
   pageCount: number
   annotationCount: number
+  redactionCount: number
   editing: boolean
   onClose: () => void
   onChangeSelected: (annotation: Annotation, coalesceKey?: string) => void
@@ -59,6 +65,7 @@ interface InspectorProps {
   onDeletePage: () => void
   onAddBlankPage: () => void
   onOpenDetails: () => void
+  onApplyRedactions: () => void
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -253,6 +260,10 @@ function selectedTypeLabel(t: PdfStudioTranslate, annotation: Annotation): strin
     case 'rect': return t('inspector.typeRect')
     case 'ink': return t('inspector.typeInk')
     case 'image': return t('inspector.typeImage')
+    case 'strike': return t('inspector.typeStrike')
+    case 'underline': return t('inspector.typeUnderline')
+    case 'note': return t('inspector.typeNote')
+    case 'redact': return t('inspector.typeRedact')
   }
 }
 
@@ -265,6 +276,7 @@ export function Inspector({
   pageIndex,
   pageCount,
   annotationCount,
+  redactionCount,
   editing,
   onClose,
   onChangeSelected,
@@ -278,6 +290,7 @@ export function Inspector({
   onDeletePage,
   onAddBlankPage,
   onOpenDetails,
+  onApplyRedactions,
 }: InspectorProps) {
   const updateTextDefaults = (patch: Partial<TextStyle>): void => {
     onChangeDefaults({ ...defaults, text: { ...defaults.text, ...patch } })
@@ -291,6 +304,12 @@ export function Inspector({
   const updateInkDefaults = (patch: Partial<InkStyle>): void => {
     onChangeDefaults({ ...defaults, ink: { ...defaults.ink, ...patch } })
   }
+  const updateStrikeDefaults = (patch: Partial<InkStyle>): void => {
+    onChangeDefaults({ ...defaults, strike: { ...defaults.strike, ...patch } })
+  }
+  const updateUnderlineDefaults = (patch: Partial<InkStyle>): void => {
+    onChangeDefaults({ ...defaults, underline: { ...defaults.underline, ...patch } })
+  }
 
   let heading = t('inspector.toolSettings')
   let controls: ReactNode
@@ -303,6 +322,34 @@ export function Inspector({
       controls = <RectControls t={t} value={defaults.rect} onChange={updateRectDefaults} />
     } else if (tool === 'ink') {
       controls = <InkControls t={t} value={defaults.ink} onChange={updateInkDefaults} />
+    } else if (tool === 'strike') {
+      controls = <InkControls t={t} value={defaults.strike} onChange={updateStrikeDefaults} />
+    } else if (tool === 'underline') {
+      controls = <InkControls t={t} value={defaults.underline} onChange={updateUnderlineDefaults} />
+    } else if (tool === 'note') {
+      controls = (
+        <>
+          <ColorField t={t} label={t('inspector.color')} value={defaults.note.color} presets={HIGHLIGHT_PRESETS}
+            onChange={color => { onChangeDefaults({ ...defaults, note: { ...defaults.note, color } }) }} />
+          <RangeField label={t('inspector.opacity')} value={defaults.note.opacity} min={0.2} max={1} step={0.02}
+            display={`${Math.round(defaults.note.opacity * 100)}%`}
+            onChange={opacity => { onChangeDefaults({ ...defaults, note: { ...defaults.note, opacity } }) }} />
+          <p className="pdfs-hint">{t('tool.noteHint')}</p>
+        </>
+      )
+    } else if (tool === 'redact') {
+      controls = (
+        <>
+          <ColorField t={t} label={t('inspector.fill')} value={defaults.redact.fillColor} presets={['#000000', '#1f2937', '#7f1d1d']}
+            onChange={fillColor => { onChangeDefaults({ ...defaults, redact: { ...defaults.redact, fillColor } }) }} />
+          <p className="pdfs-hint">{t('inspector.redactHint')}</p>
+          {redactionCount > 0 && (
+            <button type="button" className="pdfs-btn pdfs-btn-danger pdfs-btn-full" onClick={onApplyRedactions}>
+              <IconRedact size={15} />{t('inspector.applyRedactions')} ({redactionCount})
+            </button>
+          )}
+        </>
+      )
     } else if (tool === 'image') {
       controls = (
         <>
@@ -367,6 +414,51 @@ export function Inspector({
           value={{ color: ink.color, strokeWidth: ink.strokeWidth, opacity: ink.opacity ?? 1 }}
           onChange={patch => { onChangeSelected({ ...ink, ...patch }, coalesce(Object.keys(patch).join(','))) }}
         />
+      )
+    } else if (selected.type === 'strike' || selected.type === 'underline') {
+      const rule = selected as StrikeAnnotation | UnderlineAnnotation
+      controls = (
+        <InkControls
+          t={t}
+          value={{ color: rule.color, strokeWidth: rule.strokeWidth, opacity: rule.opacity ?? 1 }}
+          onChange={patch => { onChangeSelected({ ...rule, ...patch }, coalesce(Object.keys(patch).join(','))) }}
+        />
+      )
+    } else if (selected.type === 'note') {
+      const note = selected as NoteAnnotation
+      controls = (
+        <>
+          <Field label={t('inspector.noteText')}>
+            <textarea
+              className="pdfs-textarea"
+              rows={4}
+              value={note.text}
+              placeholder={t('inspector.notePlaceholder')}
+              aria-label={t('inspector.noteText')}
+              onChange={event => { onChangeSelected({ ...note, text: event.target.value }, coalesce('text')) }}
+            />
+          </Field>
+          <ColorField t={t} label={t('inspector.color')} value={note.color} presets={HIGHLIGHT_PRESETS}
+            onChange={color => { onChangeSelected({ ...note, color }, coalesce('color')) }} />
+          <RangeField label={t('inspector.opacity')} value={note.opacity ?? 1} min={0.2} max={1} step={0.02}
+            display={`${Math.round((note.opacity ?? 1) * 100)}%`}
+            onChange={opacity => { onChangeSelected({ ...note, opacity }, coalesce('opacity')) }} />
+          <p className="pdfs-hint">{t('inspector.noteHint')}</p>
+        </>
+      )
+    } else if (selected.type === 'redact') {
+      const redact = selected as RedactAnnotation
+      controls = (
+        <>
+          <ColorField t={t} label={t('inspector.fill')} value={redact.fillColor} presets={['#000000', '#1f2937', '#7f1d1d']}
+            onChange={fillColor => { onChangeSelected({ ...redact, fillColor }, coalesce('fillColor')) }} />
+          <p className="pdfs-hint">{t('inspector.redactHint')}</p>
+          {redactionCount > 0 && (
+            <button type="button" className="pdfs-btn pdfs-btn-danger pdfs-btn-full" onClick={onApplyRedactions}>
+              <IconRedact size={15} />{t('inspector.applyRedactions')} ({redactionCount})
+            </button>
+          )}
+        </>
       )
     } else {
       const image = selected as ImageAnnotation

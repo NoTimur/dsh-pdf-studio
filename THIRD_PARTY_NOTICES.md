@@ -14,6 +14,9 @@ kept in [licenses/](licenses) and beside the files under `assets/pdfjs/`.
 | [@pdf-lib/upng](https://github.com/Hopding/upng) | 1.0.1 | MIT |
 | [pako](https://github.com/nodeca/pako) | 1.0.11 | MIT and Zlib |
 | [tslib](https://github.com/Microsoft/tslib) | 1.14.1 | 0BSD |
+| [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | 5.4.394 | Apache-2.0 |
+| [Tesseract.js](https://github.com/naptha/tesseract.js) | 7.0.0 | Apache-2.0 |
+| [tesseract.js-core](https://github.com/naptha/tesseract.js-core) | 7.0.0 | Apache-2.0 |
 
 ## Bundled in the browser plugin
 
@@ -34,6 +37,21 @@ Apache-2.0 text are included in those directories.
 
 The OFL text is in [assets/fonts/OFL.txt](assets/fonts/OFL.txt) and
 [licenses/NotoSans-OFL.txt](licenses/NotoSans-OFL.txt).
+
+## OCR models and page rasterization
+
+| Component | Version | License |
+| --- | --- | --- |
+| [Tesseract traineddata](https://github.com/tesseract-ocr/tessdata_best) (`eng`, `rus`, `4.0.0_best_int`) | — | Apache-2.0 |
+| [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) | 0.1.100 | MIT |
+
+The OCR models and LSTM core are bundled under `assets/ocr/`. Their license
+texts are in [licenses/tessdata-LICENSE.txt](licenses/tessdata-LICENSE.txt) and
+[licenses/tesseract.js-core-LICENSE.txt](licenses/tesseract.js-core-LICENSE.txt).
+The `@napi-rs/canvas` runtime dependency includes a prebuilt Skia binary
+distributed under Skia's BSD-3-Clause license; see the upstream package for
+its notices. `tesseract.js` and its transitive npm dependencies are installed
+with their own license files in `node_modules/`.
 
 ## Runtime peers
 

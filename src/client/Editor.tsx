@@ -11,11 +11,15 @@ import {
 } from 'react'
 import {
   PdfStudioApiError,
+  applyRedactions as applyRedactionsApi,
+  clearOcr as clearOcrApi,
   deleteProject,
   downloadBlob,
   fetchBasePreview,
   fetchExport,
   getProject,
+  refreshFormFields as refreshFormFieldsApi,
+  runOcr as runOcrApi,
   saveProject as saveProjectApi,
   uploadSource,
 } from './api'
@@ -36,24 +40,35 @@ import {
   IconChevronRight,
   IconCursor,
   IconDownload,
+  IconForm,
   IconHighlight,
   IconImage,
   IconInfo,
   IconInk,
   IconInspector,
+  IconNote,
+  IconOcr,
   IconPages,
   IconPlus,
   IconRect,
   IconRedo,
+  IconRedact,
+  IconSearch,
+  IconStrike,
   IconText,
   IconTextEdit,
   IconTrash,
   IconUndo,
+  IconUnderline,
   IconUpload,
   StudioGlyph,
   type IconProps,
 } from './icons'
 import { Inspector } from './Inspector'
+import { FormPanel } from './panels/FormPanel'
+import { OcrPanel } from './panels/OcrPanel'
+import { SearchPanel } from './panels/SearchPanel'
+import type { SearchHighlight } from './panels/types'
 import { PagesSidebar } from './PagesSidebar'
 import { collectExistingTextRuns, detectTextColors, type ExistingTextRun, type SampledTextColors } from './existing-text'
 import type { PdfStudioLocaleKey, PdfStudioTranslate } from './locales'
@@ -62,6 +77,7 @@ import { createLoadingTask, type PDFDocumentLoadingTask, type PDFDocumentProxy }
 import { Dialog, Spinner, ToastView, localizedError, useToast } from './ui'
 import {
   addAnnotation as addAnnotationToProject,
+  appendFormFields,
   appendSourcePages,
   deletePages as deletePagesFromProject,
   draftOf,
@@ -73,6 +89,7 @@ import {
   pageDisplaySize,
   removeAnnotations as removeAnnotationsFromProject,
   rotatePage as rotatePageInProject,
+  setFormFieldValue,
   setMetadata as setMetadataInProject,
   translateAnnotation,
   updateAnnotation as replaceAnnotation,
@@ -82,11 +99,15 @@ import type {
   HighlightAnnotation,
   ImageAnnotation,
   InkAnnotation,
+  NoteAnnotation,
   PageInfo,
   Project,
   ProjectMeta,
   RectAnnotation,
+  RedactAnnotation,
+  StrikeAnnotation,
   TextAnnotation,
+  UnderlineAnnotation,
 } from '../shared/types'
 import type { ProjectDraft } from '../shared/types'
 import { MAX_ANNOTATIONS, MAX_PAGES } from '../shared/types'
@@ -114,8 +135,12 @@ const TOOL_DEFS: ReadonlyArray<{
   { id: 'edit-text', label: 'tool.editText', hint: 'tool.editTextHint', Icon: IconTextEdit, shortcut: 'E' },
   { id: 'highlight', label: 'tool.highlight', hint: 'tool.highlightHint', Icon: IconHighlight, shortcut: 'H' },
   { id: 'rect', label: 'tool.rect', hint: 'tool.rectHint', Icon: IconRect, shortcut: 'R' },
+  { id: 'strike', label: 'tool.strike', hint: 'tool.strikeHint', Icon: IconStrike, shortcut: 'S' },
+  { id: 'underline', label: 'tool.underline', hint: 'tool.underlineHint', Icon: IconUnderline, shortcut: 'U' },
   { id: 'ink', label: 'tool.ink', hint: 'tool.inkHint', Icon: IconInk, shortcut: 'P' },
   { id: 'image', label: 'tool.image', hint: 'tool.imageHint', Icon: IconImage, shortcut: 'I' },
+  { id: 'note', label: 'tool.note', hint: 'tool.noteHint', Icon: IconNote, shortcut: 'N' },
+  { id: 'redact', label: 'tool.redact', hint: 'tool.redactHint', Icon: IconRedact, shortcut: 'X' },
 ]
 
 let measureContext: CanvasRenderingContext2D | null | undefined
@@ -266,6 +291,8 @@ function editableState(current: Project, snapshot: Project): Project {
     sources: snapshot.sources,
     pages: snapshot.pages,
     annotations: snapshot.annotations,
+    ocr: snapshot.ocr,
+    form: snapshot.form,
   }
 }
 
@@ -476,6 +503,8 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
 
   const project = doc.project
   const pages = project.pages
+  const redactionCount = project.annotations.filter(annotation => annotation.type === 'redact').length
+  const searchPageIds = useMemo(() => pages.map(page => page.id), [pages])
 
   const [tool, setTool] = useState<Tool>('select')
   const [defaults, setDefaults] = useState<ToolDefaults>(DEFAULT_TOOL_DEFAULTS)
@@ -485,6 +514,10 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
   const [zoom, setZoom] = useState(1)
   const [pagesOpen, setPagesOpen] = useState(true)
   const [inspectorOpen, setInspectorOpen] = useState(true)
+  const [auxPanel, setAuxPanel] = useState<'ocr' | 'form' | 'search' | null>(null)
+  const [searchHighlight, setSearchHighlight] = useState<SearchHighlight | null>(null)
+  const [applyRedactionsOpen, setApplyRedactionsOpen] = useState(false)
+  const [applyingRedactions, setApplyingRedactions] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -525,7 +558,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
   }, [setViewerNode])
 
   const compact = pageWidth > 0 && pageWidth < 960
-  const showHeadLabels = pageWidth === 0 || pageWidth >= 760
+  const showHeadLabels = pageWidth === 0 || pageWidth >= 860
   const tiny = pageWidth > 0 && pageWidth < 420
 
   useEffect(() => {
@@ -698,7 +731,11 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
   }, [editingAnnotationId, pageAnnotations, selectedAnnotationId])
 
   // ---- Base preview --------------------------------------------------------
-  const signature = useMemo(() => pageSignature(pages), [pages])
+  const signature = useMemo(() => {
+    const ocr = (project.ocr ?? []).map(entry => `${entry.pageId}:${entry.language}:${entry.words.length}:${entry.createdAt}`).join(',')
+    const form = (project.form ?? []).map(field => `${field.name}=${field.value ?? ''}`).join('|')
+    return `${pageSignature(pages)}|ocr:${ocr}|form:${form}`
+  }, [pages, project.ocr, project.form])
 
   useEffect(() => {
     if (loadedSignatureRef.current === signature) return
@@ -833,6 +870,71 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
   const commitProject = useCallback((next: Project | ProjectDraft, coalesce?: string): void => {
     dispatch({ type: 'commit', project: next, at: Date.now(), ...coalesce === undefined ? {} : { coalesce } })
   }, [])
+
+  const adoptServerProject = useCallback((next: Project, options: { keepTool?: boolean } = {}): void => {
+    revisionRef.current = next.revision
+    cachedDrafts.delete(projectId)
+    dispatch({ type: 'reload', project: next })
+    setSelectedPageId(previous => next.pages.some(page => page.id === previous) ? previous : next.pages[0]?.id ?? null)
+    setSelectedAnnotationId(null)
+    setEditingAnnotationId(null)
+    setSearchHighlight(previous => previous !== null && next.pages.some(page => page.id === previous.pageId) ? previous : null)
+    if (options.keepTool !== true) setTool('select')
+  }, [projectId])
+
+  const runOcrFromPanel = useCallback(async (
+    options: { pageIds: string[]; language: string },
+    onProgress: (current: number, total: number) => void,
+  ): Promise<void> => {
+    await ensureSaved()
+    let words = 0
+    for (let index = 0; index < options.pageIds.length; index += 1) {
+      onProgress(index + 1, options.pageIds.length)
+      const result = await runOcrApi(projectId, { language: options.language, pageIds: [options.pageIds[index]!] })
+      words += result.pages.reduce((sum, page) => sum + page.words, 0)
+      if (!activeRef.current) return
+      adoptServerProject(result.project, { keepTool: true })
+    }
+    showToast(tRef.current('ocr.done', { words, pages: options.pageIds.length }), 'info')
+  }, [adoptServerProject, ensureSaved, projectId, showToast])
+
+  const clearOcrFromPanel = useCallback(async (pageIds?: string[]): Promise<void> => {
+    await ensureSaved()
+    const result = await clearOcrApi(projectId, pageIds)
+    if (activeRef.current) adoptServerProject(result.project, { keepTool: true })
+  }, [adoptServerProject, ensureSaved, projectId])
+
+  const refreshFormFromPanel = useCallback(async (): Promise<void> => {
+    await ensureSaved()
+    const result = await refreshFormFieldsApi(projectId)
+    if (activeRef.current) adoptServerProject(result.project, { keepTool: true })
+  }, [adoptServerProject, ensureSaved, projectId])
+
+  const changeFormField = useCallback((name: string, value: string | null): void => {
+    const current = docRef.current.project
+    try {
+      commitProject(setFormFieldValue(current, name, value), `form:${name}`)
+    } catch (error) {
+      showToast(localizedError(tRef.current, error), 'error')
+    }
+  }, [commitProject, showToast])
+
+  const applyRedactionsNow = useCallback(async (): Promise<void> => {
+    if (applyingRedactions) return
+    setApplyingRedactions(true)
+    try {
+      await ensureSaved()
+      const result = await applyRedactionsApi(projectId)
+      if (!activeRef.current) return
+      adoptServerProject(result.project)
+      setApplyRedactionsOpen(false)
+      showToast(tRef.current('redact.applied', { pages: result.pages.length }), 'info')
+    } catch (error) {
+      if (activeRef.current) showToast(localizedError(tRef.current, error), 'error')
+    } finally {
+      if (activeRef.current) setApplyingRedactions(false)
+    }
+  }, [adoptServerProject, applyingRedactions, ensureSaved, projectId, showToast])
 
   const annotationLimitReached = useCallback((): boolean => {
     if (docRef.current.project.annotations.length < MAX_ANNOTATIONS) return false
@@ -1069,6 +1171,72 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
     setSelectedAnnotationId(annotation.id)
   }, [annotationLimitReached, commitProject, defaults.rect, selectedPageId])
 
+  const createRule = useCallback((kind: 'strike' | 'underline', rect: Rect): void => {
+    if (annotationLimitReached()) return
+    const current = docRef.current.project
+    const active = current.pages.find(page => page.id === selectedPageId) ?? current.pages[0]
+    if (active === undefined) return
+    const style = kind === 'strike' ? defaults.strike : defaults.underline
+    const annotation: StrikeAnnotation | UnderlineAnnotation = {
+      id: newId('an'),
+      pageId: active.id,
+      type: kind,
+      ...rect,
+      color: style.color,
+      strokeWidth: style.strokeWidth,
+      opacity: style.opacity,
+    }
+    commitProject(addAnnotationToProject(current, annotation))
+    setTool('select')
+    setSelectedAnnotationId(annotation.id)
+  }, [annotationLimitReached, commitProject, defaults.strike, defaults.underline, selectedPageId])
+
+  const createStrike = useCallback((rect: Rect): void => { createRule('strike', rect) }, [createRule])
+  const createUnderline = useCallback((rect: Rect): void => { createRule('underline', rect) }, [createRule])
+
+  const createRedact = useCallback((rect: Rect): void => {
+    if (annotationLimitReached()) return
+    const current = docRef.current.project
+    const active = current.pages.find(page => page.id === selectedPageId) ?? current.pages[0]
+    if (active === undefined) return
+    const annotation: RedactAnnotation = {
+      id: newId('an'),
+      pageId: active.id,
+      type: 'redact',
+      ...rect,
+      fillColor: defaults.redact.fillColor,
+      opacity: defaults.redact.opacity,
+    }
+    commitProject(addAnnotationToProject(current, annotation))
+    setSelectedAnnotationId(annotation.id)
+  }, [annotationLimitReached, commitProject, defaults.redact, selectedPageId])
+
+  const createNote = useCallback((point: Point): void => {
+    if (annotationLimitReached()) return
+    const current = docRef.current.project
+    const active = current.pages.find(page => page.id === selectedPageId) ?? current.pages[0]
+    if (active === undefined) return
+    const display = pageDisplaySize(active)
+    const size = 26
+    const annotation: NoteAnnotation = {
+      id: newId('an'),
+      pageId: active.id,
+      type: 'note',
+      x: Math.max(0, Math.min(point.x - size / 2, Math.max(0, display.width - size))),
+      y: Math.max(0, Math.min(point.y - size / 2, Math.max(0, display.height - size))),
+      width: size,
+      height: size,
+      text: '',
+      color: defaults.note.color,
+      opacity: defaults.note.opacity,
+    }
+    commitProject(addAnnotationToProject(current, annotation))
+    setTool('select')
+    setSelectedAnnotationId(annotation.id)
+    setAuxPanel(null)
+    setInspectorOpen(true)
+  }, [annotationLimitReached, commitProject, defaults.note, selectedPageId])
+
   const createInk = useCallback((points: Point[]): void => {
     if (points.length < 2) return
     if (annotationLimitReached()) return
@@ -1167,7 +1335,8 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
         showToast(tRef.current('editor.pagesLimit', { limit: MAX_PAGES }), 'error')
         return
       }
-      const next = appendSourcePages(current, uploaded.source, uploaded.pages)
+      let next = appendSourcePages(current, uploaded.source, uploaded.pages)
+      if (uploaded.form !== undefined) next = appendFormFields(next, uploaded.form)
       const firstNew = next.pages[current.pages.length]
       commitProject(next)
       setTool('select')
@@ -1376,7 +1545,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
         const tag = target.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return
       }
-      if (detailsOpen || deleteOpen || leaveConfirmOpen || pageDeleteOpen) return
+      if (detailsOpen || deleteOpen || leaveConfirmOpen || pageDeleteOpen || applyRedactionsOpen) return
       const mod = event.metaKey || event.ctrlKey
       const key = event.key.toLowerCase()
       const current = docRef.current.project
@@ -1404,9 +1573,12 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       }
       if (event.altKey) return
       if (interactive && (key === 'delete' || key === 'backspace' || key === 'enter' || key.startsWith('arrow'))) return
-      if (key === 'v' || key === 't' || key === 'e' || key === 'h' || key === 'r' || key === 'p' || key === 'i') {
+      if (key === 'v' || key === 't' || key === 'e' || key === 'h' || key === 'r' || key === 's' || key === 'u' || key === 'p' || key === 'i' || key === 'n' || key === 'x') {
         event.preventDefault()
-        const map: Record<string, Tool> = { v: 'select', t: 'text', e: 'edit-text', h: 'highlight', r: 'rect', p: 'ink', i: 'image' }
+        const map: Record<string, Tool> = {
+          v: 'select', t: 'text', e: 'edit-text', h: 'highlight', r: 'rect', s: 'strike', u: 'underline',
+          p: 'ink', i: 'image', n: 'note', x: 'redact',
+        }
         chooseTool(map[key]!)
         return
       }
@@ -1418,10 +1590,18 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
         return
       }
       if (key === 'escape') {
-        if (compact && (pagesOpen || inspectorOpen)) {
+        if (auxPanel !== null) {
+          event.preventDefault()
+          setAuxPanel(null)
+          setSearchHighlight(null)
+          return
+        }
+        if (compact && (pagesOpen || inspectorOpen || auxPanel !== null)) {
           event.preventDefault()
           setPagesOpen(false)
           setInspectorOpen(false)
+          setAuxPanel(null)
+          setSearchHighlight(null)
           return
         }
         if (tool !== 'select') {
@@ -1452,19 +1632,21 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
     }
     window.addEventListener('keydown', handler)
     return () => { window.removeEventListener('keydown', handler) }
-  }, [beginSave, chooseTool, compact, deleteOpen, deleteSelectedAnnotation, detailsOpen, inspectorOpen, leaveConfirmOpen, nudgeSelected, pageDeleteOpen, pagesOpen, selectedAnnotationId, startTextEdit, tool])
+  }, [applyRedactionsOpen, auxPanel, beginSave, chooseTool, compact, deleteOpen, deleteSelectedAnnotation, detailsOpen, inspectorOpen, leaveConfirmOpen, nudgeSelected, pageDeleteOpen, pagesOpen, selectedAnnotationId, startTextEdit, tool])
 
   // ---- Render helpers ------------------------------------------------------
   const togglePages = useCallback((): void => {
     if (compact) {
       setPagesOpen(current => !current)
       setInspectorOpen(false)
+      setAuxPanel(null)
     } else {
       setPagesOpen(current => !current)
     }
   }, [compact])
 
   const toggleInspector = useCallback((): void => {
+    setAuxPanel(null)
     if (compact) {
       setInspectorOpen(current => !current)
       setPagesOpen(false)
@@ -1472,6 +1654,22 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       setInspectorOpen(current => !current)
     }
   }, [compact])
+
+  const toggleAuxPanel = useCallback((panel: 'ocr' | 'form' | 'search'): void => {
+    const closing = auxPanel === panel
+    setAuxPanel(closing ? null : panel)
+    if (!closing) {
+      setInspectorOpen(false)
+      if (compact) setPagesOpen(false)
+    } else if (panel === 'search') {
+      setSearchHighlight(null)
+    }
+  }, [auxPanel, compact])
+
+  const closeAuxPanel = useCallback((): void => {
+    setAuxPanel(null)
+    setSearchHighlight(null)
+  }, [])
 
   const onMergeFileChange = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0]
@@ -1618,6 +1816,19 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
             <IconInspector size={18} />
           </button>
           <span className="pdfs-head-divider" aria-hidden="true" />
+          <button type="button" className={`pdfs-icon-btn${auxPanel === 'search' ? ' is-active' : ''}`} aria-label={t('panel.search')} title={t('panel.search')}
+            aria-pressed={auxPanel === 'search'} onClick={() => { toggleAuxPanel('search') }}>
+            <IconSearch size={18} />
+          </button>
+          <button type="button" className={`pdfs-icon-btn${auxPanel === 'ocr' ? ' is-active' : ''}`} aria-label={t('panel.ocr')} title={t('panel.ocr')}
+            aria-pressed={auxPanel === 'ocr'} onClick={() => { toggleAuxPanel('ocr') }}>
+            <IconOcr size={18} />
+          </button>
+          <button type="button" className={`pdfs-icon-btn${auxPanel === 'form' ? ' is-active' : ''}`} aria-label={t('panel.forms')} title={t('panel.forms')}
+            aria-pressed={auxPanel === 'form'} onClick={() => { toggleAuxPanel('form') }}>
+            <IconForm size={18} />
+          </button>
+          <span className="pdfs-head-divider" aria-hidden="true" />
           <button type="button" className="pdfs-icon-btn" aria-label={t('editor.undo')} title={t('editor.undo')}
             disabled={doc.past.length === 0} onClick={() => { dispatch({ type: 'undo' }) }}>
             <IconUndo size={18} />
@@ -1627,6 +1838,13 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
             <IconRedo size={18} />
           </button>
           <span className="pdfs-head-divider" aria-hidden="true" />
+          {redactionCount > 0 && (
+            <button type="button" className="pdfs-btn pdfs-btn-danger-soft pdfs-btn-small pdfs-head-redact" onClick={() => { setApplyRedactionsOpen(true) }}
+              aria-label={`${t('inspector.applyRedactions')} (${redactionCount})`} title={`${t('inspector.applyRedactions')} (${redactionCount})`}>
+              <IconRedact size={15} />
+              <span className="pdfs-head-redact-count">{redactionCount}</span>
+            </button>
+          )}
           <button type="button" className="pdfs-btn pdfs-btn-ghost pdfs-head-details" onClick={() => { setDetailsOpen(true) }}
             aria-label={t('editor.details')} title={t('editor.details')}>
             <IconInfo size={17} />
@@ -1678,6 +1896,9 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       <div className="pdfs-editor-body">
         {compact && pagesOpen && (
           <button type="button" className="pdfs-scrim" aria-label={t('editor.sidePanelScrim')} onClick={() => { setPagesOpen(false) }} />
+        )}
+        {compact && auxPanel !== null && (
+          <button type="button" className="pdfs-scrim" aria-label={t('editor.sidePanelScrim')} onClick={closeAuxPanel} />
         )}
         {pagesOpen && (
           <aside className={`pdfs-sidebar pdfs-pages-sidebar${compact ? ' pdfs-sidebar-overlay pdfs-sidebar-left' : ''}`}>
@@ -1787,9 +2008,29 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
                         onCreateHighlight={createHighlight}
                         onCreateRect={createRect}
                         onCreateInk={createInk}
+                        onCreateStrike={createStrike}
+                        onCreateUnderline={createUnderline}
+                        onCreateRedact={createRedact}
+                        onCreateNote={createNote}
                         onRequestImage={requestImage}
                         onCommitAnnotation={annotation => { changeSelectedAnnotation(annotation) }}
                       />
+                    )}
+                    {searchHighlight !== null && selectedPage !== null && searchHighlight.pageId === selectedPage.id && overlayScale > 0 && (
+                      <div className="pdfs-search-overlay" aria-hidden="true">
+                        {searchHighlight.rects.map((rect, index) => (
+                          <span
+                            key={`${rect.x}:${rect.y}:${index}`}
+                            className="pdfs-search-hit"
+                            style={{
+                              left: `${rect.x * overlayScale}px`,
+                              top: `${rect.y * overlayScale}px`,
+                              width: `${Math.max(1, rect.width * overlayScale)}px`,
+                              height: `${Math.max(1, rect.height * overlayScale)}px`,
+                            }}
+                          />
+                        ))}
+                      </div>
                     )}
                     {mainRender.size !== null && overlayScale > 0 && tool === 'edit-text' && previewReady && mainRender.error === null && (
                       <div className="pdfs-text-runs" role="group" aria-label={t('editor.editTextRuns')}>
@@ -1868,7 +2109,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
           )}
         </section>
 
-        {inspectorOpen && (
+        {inspectorOpen && auxPanel === null && (
           <aside className={`pdfs-sidebar pdfs-inspector-sidebar${compact ? ' pdfs-sidebar-overlay pdfs-sidebar-right' : ''}`}>
             <Inspector
               t={t}
@@ -1892,7 +2133,46 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
               onDeletePage={() => { setPageDeleteOpen(true) }}
               onAddBlankPage={addBlankPage}
               onOpenDetails={() => { setDetailsOpen(true) }}
+              onApplyRedactions={() => { setApplyRedactionsOpen(true) }}
+              redactionCount={redactionCount}
             />
+          </aside>
+        )}
+        {auxPanel !== null && (
+          <aside className={`pdfs-sidebar pdfs-inspector-sidebar pdfs-aux-sidebar${compact ? ' pdfs-sidebar-overlay pdfs-sidebar-right' : ''}`}>
+            {auxPanel === 'ocr' && (
+              <OcrPanel
+                t={t}
+                project={project}
+                selectedPageId={selectedPage?.id ?? null}
+                onRunOcr={runOcrFromPanel}
+                onClearOcr={clearOcrFromPanel}
+                onClose={closeAuxPanel}
+              />
+            )}
+            {auxPanel === 'form' && (
+              <FormPanel
+                t={t}
+                project={project}
+                selectedPageId={selectedPage?.id ?? null}
+                onSelectPage={selectPage}
+                onChangeField={changeFormField}
+                onRefresh={refreshFormFromPanel}
+                onClose={closeAuxPanel}
+              />
+            )}
+            {auxPanel === 'search' && (
+              <SearchPanel
+                t={t}
+                project={project}
+                selectedPageId={selectedPage?.id ?? null}
+                pageIds={searchPageIds}
+                previewDoc={previewReady ? preview.doc : null}
+                onSelectPage={selectPage}
+                onHighlight={setSearchHighlight}
+                onClose={closeAuxPanel}
+              />
+            )}
           </aside>
         )}
       </div>
@@ -1949,6 +2229,26 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
         )}
       >
         <p>{t('inspector.deletePageBody')}</p>
+      </Dialog>
+
+      <Dialog
+        open={applyRedactionsOpen}
+        title={t('redact.title')}
+        onClose={() => { if (!applyingRedactions) setApplyRedactionsOpen(false) }}
+        closeLabel={t('action.close')}
+        size="small"
+        footer={(
+          <>
+            <button type="button" className="pdfs-btn pdfs-btn-ghost" onClick={() => { setApplyRedactionsOpen(false) }} disabled={applyingRedactions}>
+              {t('action.cancel')}
+            </button>
+            <button type="button" className="pdfs-btn pdfs-btn-danger" onClick={() => { void applyRedactionsNow() }} disabled={applyingRedactions}>
+              {applyingRedactions ? <Spinner size={15} /> : <IconRedact size={16} />}{t('redact.confirm')}
+            </button>
+          </>
+        )}
+      >
+        <p>{t('redact.body', { count: redactionCount })}</p>
       </Dialog>
 
       <Dialog

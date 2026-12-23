@@ -150,6 +150,30 @@ export function IconImage({ size = 18, className }: IconProps) {
   return <Svg size={size} className={className}><rect x="3.5" y="5" width="17" height="14" rx="2.2" /><circle cx="9" cy="10" r="1.5" /><path d="M4.5 17l4.6-4.4 3.3 3 2.2-2 4.9 4" /></Svg>
 }
 
+export function IconStrike({ size = 18, className }: IconProps) {
+  return <Svg size={size} className={className}><path d="M7 6.5h10M8.5 17.5h7" /><path d="M5 12h14" /><path d="M9 6.5c0-2 1.4-3 3-3s3 1 3 2.6M15 17.5c0 2-1.4 3-3 3s-3-1-3-2.6" /></Svg>
+}
+
+export function IconUnderline({ size = 18, className }: IconProps) {
+  return <Svg size={size} className={className}><path d="M7 4.5v6.8a5 5 0 0 0 10 0V4.5" /><path d="M5 20h14" /></Svg>
+}
+
+export function IconNote({ size = 18, className }: IconProps) {
+  return <Svg size={size} className={className}><path d="M5 4.5h9.5L19 9v10.5H5z" /><path d="M14.5 4.5V9H19" /><path d="M8.5 13h7M8.5 16h4.5" /></Svg>
+}
+
+export function IconRedact({ size = 18, className }: IconProps) {
+  return <Svg size={size} className={className}><rect x="4" y="6" width="16" height="12" rx="1.5" /><path d="M7 10h10M7 14h10" /><path d="M4 4l16 16" strokeWidth="1.4" /></Svg>
+}
+
+export function IconOcr({ size = 18, className }: IconProps) {
+  return <Svg size={size} className={className}><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" /><path d="M8.5 9.5h7M12 9.5v6" /></Svg>
+}
+
+export function IconForm({ size = 18, className }: IconProps) {
+  return <Svg size={size} className={className}><rect x="4" y="3.5" width="16" height="17" rx="2" /><path d="M8 8.5h8M8 12.5h8M8 16.5h4.5" /></Svg>
+}
+
 export function IconAlignLeft({ size = 18, className }: IconProps) {
   return <Svg size={size} className={className}><path d="M4 7h16M4 12h10M4 17h13" /></Svg>
 }

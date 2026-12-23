@@ -12,12 +12,17 @@ import {
   MAX_PDF_BYTES,
   type Annotation,
   type ImageAnnotation,
+  type NoteAnnotation,
   type Project,
+  type RedactAnnotation,
+  type StrikeAnnotation,
   type TextAnnotation,
+  type UnderlineAnnotation,
 } from '../shared/types'
 import {
   addAnnotation,
   addSourcePages,
+  appendFormFields,
   deletePages,
   duplicatePages,
   estimateTextBoxHeight,
@@ -26,9 +31,11 @@ import {
   newId,
   pageDisplaySize,
   removeAnnotations,
+  removeOcr,
   resizeAnnotation,
   rotateAllPages,
   rotatePage,
+  setFormFieldValue,
   setMetadata,
   translateAnnotation,
   updateAnnotation,
@@ -231,6 +238,47 @@ function annotationSummary(annotation: Annotation) {
       opacity: annotation.opacity,
     }
   }
+  if (annotation.type === 'strike' || annotation.type === 'underline') {
+    return {
+      id: annotation.id,
+      pageId: annotation.pageId,
+      type: annotation.type,
+      x: annotation.x,
+      y: annotation.y,
+      width: annotation.width,
+      height: annotation.height,
+      color: annotation.color,
+      strokeWidth: annotation.strokeWidth,
+      opacity: annotation.opacity,
+    }
+  }
+  if (annotation.type === 'note') {
+    return {
+      id: annotation.id,
+      pageId: annotation.pageId,
+      type: annotation.type,
+      x: annotation.x,
+      y: annotation.y,
+      width: annotation.width,
+      height: annotation.height,
+      text: annotation.text,
+      color: annotation.color,
+      opacity: annotation.opacity,
+    }
+  }
+  if (annotation.type === 'redact') {
+    return {
+      id: annotation.id,
+      pageId: annotation.pageId,
+      type: annotation.type,
+      x: annotation.x,
+      y: annotation.y,
+      width: annotation.width,
+      height: annotation.height,
+      fillColor: annotation.fillColor,
+      opacity: annotation.opacity,
+    }
+  }
   return {
     id: annotation.id,
     pageId: annotation.pageId,
@@ -256,6 +304,24 @@ function projectDetail(project: Project, includeAnnotations = false) {
     pageCount: project.pages.length,
     annotationCount: project.annotations.length,
     pages: pageSummaries(project),
+    ocrPages: (project.ocr ?? []).map(entry => ({
+      pageId: entry.pageId,
+      language: entry.language,
+      wordCount: entry.words.length,
+      createdAt: entry.createdAt,
+    })),
+    formFields: (project.form ?? []).map(field => ({
+      name: field.name,
+      type: field.type,
+      pageId: field.pageId,
+      rect: field.rect,
+      options: field.options,
+      value: field.value,
+      readOnly: field.readOnly,
+      required: field.required,
+      ...field.multiline === true ? { multiline: true } : {},
+      ...field.maxLength === undefined ? {} : { maxLength: field.maxLength },
+    })),
     ...includeAnnotations
       ? { annotations: project.annotations.slice(0, 400).map(annotationSummary), annotationsTruncated: project.annotations.length > 400 }
       : {},
@@ -302,6 +368,12 @@ type EditOperation =
     stroke_width?: number
     background?: string | null
   }
+  | { kind: 'add_strike'; page_id: string; x: number; y: number; width: number; height: number; color?: string; stroke_width?: number; opacity?: number }
+  | { kind: 'add_underline'; page_id: string; x: number; y: number; width: number; height: number; color?: string; stroke_width?: number; opacity?: number }
+  | { kind: 'add_note'; page_id: string; x: number; y: number; width?: number; height?: number; text: string; color?: string; opacity?: number }
+  | { kind: 'add_redact'; page_id: string; x: number; y: number; width: number; height: number; color?: string; opacity?: number }
+  | { kind: 'set_form_field'; name: string; value: string }
+  | { kind: 'remove_ocr'; page_ids?: string[] }
 
 const OPERATION_DESCRIPTION = 'Ordered edits, applied atomically. Page coordinates are PDF points in the displayed page (origin top-left, y down); rotations are clockwise; to_index is the final zero-based position.'
 
@@ -483,6 +555,70 @@ const OPERATION_SCHEMA = {
           },
         },
       },
+      {
+        type: 'object' as const, additionalProperties: false, properties: {
+          kind: { type: 'string' as const, required: true as const, const: 'add_strike' },
+          page_id: { type: 'string' as const, required: true as const },
+          x: { type: 'number' as const, required: true as const },
+          y: { type: 'number' as const, required: true as const },
+          width: { type: 'number' as const, required: true as const },
+          height: { type: 'number' as const, required: true as const },
+          color: { type: 'string' as const, description: 'Hex color; defaults to #e5484d.' },
+          stroke_width: { type: 'number' as const, description: 'Line thickness; defaults to 1.6.' },
+          opacity: { type: 'number' as const, description: '0 to 1.' },
+        },
+      },
+      {
+        type: 'object' as const, additionalProperties: false, properties: {
+          kind: { type: 'string' as const, required: true as const, const: 'add_underline' },
+          page_id: { type: 'string' as const, required: true as const },
+          x: { type: 'number' as const, required: true as const },
+          y: { type: 'number' as const, required: true as const },
+          width: { type: 'number' as const, required: true as const },
+          height: { type: 'number' as const, required: true as const },
+          color: { type: 'string' as const, description: 'Hex color; defaults to #2563eb.' },
+          stroke_width: { type: 'number' as const, description: 'Line thickness; defaults to 1.6.' },
+          opacity: { type: 'number' as const, description: '0 to 1.' },
+        },
+      },
+      {
+        type: 'object' as const, additionalProperties: false, properties: {
+          kind: { type: 'string' as const, required: true as const, const: 'add_note' },
+          page_id: { type: 'string' as const, required: true as const },
+          x: { type: 'number' as const, required: true as const },
+          y: { type: 'number' as const, required: true as const },
+          width: { type: 'number' as const, description: 'Icon width in points; defaults to 26.' },
+          height: { type: 'number' as const, description: 'Icon height in points; defaults to 26.' },
+          text: { type: 'string' as const, required: true as const, description: 'Sticky note contents.' },
+          color: { type: 'string' as const, description: 'Hex note color; defaults to #ffe066.' },
+          opacity: { type: 'number' as const, description: '0 to 1.' },
+        },
+      },
+      {
+        type: 'object' as const, additionalProperties: false, properties: {
+          kind: { type: 'string' as const, required: true as const, const: 'add_redact' },
+          page_id: { type: 'string' as const, required: true as const },
+          x: { type: 'number' as const, required: true as const },
+          y: { type: 'number' as const, required: true as const },
+          width: { type: 'number' as const, required: true as const },
+          height: { type: 'number' as const, required: true as const },
+          color: { type: 'string' as const, description: 'Opaque redaction color; defaults to #000000.' },
+          opacity: { type: 'number' as const, description: '0 to 1.' },
+        },
+      },
+      {
+        type: 'object' as const, additionalProperties: false, properties: {
+          kind: { type: 'string' as const, required: true as const, const: 'set_form_field' },
+          name: { type: 'string' as const, required: true as const, description: 'Field name from pdf_studio_inspect.' },
+          value: { type: 'string' as const, required: true as const, description: 'New value; empty string clears it. Use "true"/"false" for checkboxes and an option name for radio groups and dropdowns.' },
+        },
+      },
+      {
+        type: 'object' as const, additionalProperties: false, properties: {
+          kind: { type: 'string' as const, required: true as const, const: 'remove_ocr' },
+          page_ids: { type: 'array' as const, items: { type: 'string' as const }, description: 'Pages whose OCR text layer to remove; every page when omitted.' },
+        },
+      },
     ],
   },
 } as const
@@ -552,7 +688,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
 
   ctx.tools.register(defineTool({
     name: 'pdf_studio_inspect',
-    description: 'Read one PDF Studio project: metadata, every page (id, index, rotation, dimensions, annotation count), and annotations with their ids and properties. Read this before editing coordinates or removing items.',
+    description: 'Read one PDF Studio project: metadata, every page (id, index, rotation, dimensions, annotation count), annotations with their ids and properties, OCR text-layer status, and fillable form fields. Read this before editing coordinates or removing items.',
     parameters: {
       project_id: { type: 'string', required: true, description: 'Project id from pdf_studio_list or pdf_studio_create.' },
     },
@@ -572,8 +708,56 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
   }))
 
   ctx.tools.register(defineTool({
+    name: 'pdf_studio_ocr',
+    description: 'Run local OCR on scanned pages with Tesseract. Recognized words become editable text, searchable content, and an invisible text layer on export. Language models are bundled; no network is used. Use pdf_studio_inspect to see page ids and existing OCR layers first.',
+    parameters: {
+      project_id: { type: 'string', required: true, description: 'Project id.' },
+      language: { type: 'string', required: true, enum: ['eng', 'rus', 'eng+rus'], description: 'Recognition language: English, Russian, or both joined with +.' },
+      page_ids: { type: 'array', items: { type: 'string' }, description: 'Pages to recognize; omit to recognize every page.' },
+    },
+    output: {
+      schema: { type: 'json' },
+      render: (_args, value) => [{ type: 'text', text: jsonText(value) }],
+    },
+    async execute(args) {
+      const input = args as { project_id: string; language: string; page_ids?: string[] }
+      try {
+        const result = await service.runOcr(requireString(input.project_id, 'project_id'), {
+          language: requireString(input.language, 'language'),
+          ...input.page_ids === undefined ? {} : { pageIds: input.page_ids },
+        })
+        return asJson({ project: projectDetail(result.project), pages: result.pages })
+      } catch (error) {
+        throw normalizeToolError(error)
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'pdf_studio_redact',
+    description: 'Apply redaction marks on a project. The marked areas are painted solid, each affected page is flattened to an image, and the original page content is removed from the export, so hidden text can no longer be extracted. This is irreversible for the page content. Add marks first with pdf_studio_edit kind "add_redact".',
+    parameters: {
+      project_id: { type: 'string', required: true, description: 'Project id.' },
+      page_ids: { type: 'array', items: { type: 'string' }, description: 'Pages whose redactions to apply; omit to apply them on every page that has marks.' },
+    },
+    output: {
+      schema: { type: 'json' },
+      render: (_args, value) => [{ type: 'text', text: jsonText(value) }],
+    },
+    async execute(args) {
+      const input = args as { project_id: string; page_ids?: string[] }
+      try {
+        const result = await service.applyRedactions(requireString(input.project_id, 'project_id'), input.page_ids ?? [])
+        return asJson({ project: projectDetail(result.project, true), pages: result.pages, applied: result.pages.length })
+      } catch (error) {
+        throw normalizeToolError(error)
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'pdf_studio_edit',
-    description: 'Edit a PDF Studio project atomically: rename, set metadata, rotate, delete, duplicate, reorder or insert pages, import PDFs, remove or update annotations, and add text boxes, highlights, rectangles, freehand ink, or images. Text, highlights, shapes, and ink are burned into the PDF on export. Use pdf_studio_inspect first for page ids and dimensions. Rotate pages before placing new annotations if exact alignment matters.',
+    description: 'Edit a PDF Studio project atomically: rename, set metadata, rotate, delete, duplicate, reorder or insert pages, import PDFs, remove or update annotations, add text boxes, highlights, rectangles, freehand ink, images, strikeout/underline rules, sticky notes (exported as real PDF note annotations), or redaction marks, set form field values, and remove OCR layers. Strikeout, underline, redaction, and annotation text are burned into the PDF on export. Use pdf_studio_inspect first for page ids and dimensions. Rotate pages before placing new annotations if exact alignment matters. Use pdf_studio_redact to apply redaction marks and pdf_studio_ocr to recognize text.',
     parameters: {
       project_id: { type: 'string', required: true, description: 'Project id.' },
       operations: OPERATION_SCHEMA,
@@ -654,6 +838,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
               case 'import_pdf': {
                 const imported = prepared.get(index)!
                 next = addSourcePages(next, imported.source, imported.pages, operation.index)
+                if (imported.form !== undefined) next = appendFormFields(next, imported.form)
                 break
               }
               case 'add_image': {
@@ -773,6 +958,76 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                 addedAnnotationIds.push(annotation.id)
                 break
               }
+              case 'add_strike':
+              case 'add_underline': {
+                const annotation: StrikeAnnotation | UnderlineAnnotation = operation.kind === 'add_strike'
+                  ? {
+                      id: newId('an'),
+                      pageId: requirePageId(operation.page_id, 'page_id'),
+                      type: 'strike',
+                      x: numberOr(operation.x, 0, 'x'),
+                      y: numberOr(operation.y, 0, 'y'),
+                      width: numberOr(operation.width, 100, 'width'),
+                      height: numberOr(operation.height, 12, 'height'),
+                      color: stringOr(operation.color, '#e5484d', 'color'),
+                      strokeWidth: numberOr(operation.stroke_width, 1.6, 'stroke_width'),
+                      ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                    }
+                  : {
+                      id: newId('an'),
+                      pageId: requirePageId(operation.page_id, 'page_id'),
+                      type: 'underline',
+                      x: numberOr(operation.x, 0, 'x'),
+                      y: numberOr(operation.y, 0, 'y'),
+                      width: numberOr(operation.width, 100, 'width'),
+                      height: numberOr(operation.height, 12, 'height'),
+                      color: stringOr(operation.color, '#2563eb', 'color'),
+                      strokeWidth: numberOr(operation.stroke_width, 1.6, 'stroke_width'),
+                      ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                    }
+                next = addAnnotation(next, annotation)
+                addedAnnotationIds.push(annotation.id)
+                break
+              }
+              case 'add_note': {
+                const annotation: NoteAnnotation = {
+                  id: newId('an'),
+                  pageId: requirePageId(operation.page_id, 'page_id'),
+                  type: 'note',
+                  x: numberOr(operation.x, 0, 'x'),
+                  y: numberOr(operation.y, 0, 'y'),
+                  width: numberOr(operation.width, 26, 'width'),
+                  height: numberOr(operation.height, 26, 'height'),
+                  text: requireString(operation.text, 'text'),
+                  color: stringOr(operation.color, '#ffe066', 'color'),
+                  ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                }
+                next = addAnnotation(next, annotation)
+                addedAnnotationIds.push(annotation.id)
+                break
+              }
+              case 'add_redact': {
+                const annotation: RedactAnnotation = {
+                  id: newId('an'),
+                  pageId: requirePageId(operation.page_id, 'page_id'),
+                  type: 'redact',
+                  x: numberOr(operation.x, 0, 'x'),
+                  y: numberOr(operation.y, 0, 'y'),
+                  width: numberOr(operation.width, 100, 'width'),
+                  height: numberOr(operation.height, 24, 'height'),
+                  fillColor: stringOr(operation.color, '#000000', 'color'),
+                  ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                }
+                next = addAnnotation(next, annotation)
+                addedAnnotationIds.push(annotation.id)
+                break
+              }
+              case 'set_form_field':
+                next = setFormFieldValue(next, requireString(operation.name, 'name'), operation.value === '' ? null : requireString(operation.value, 'value'))
+                break
+              case 'remove_ocr':
+                next = removeOcr(next, operation.page_ids === undefined ? [] : requireStringArray(operation.page_ids, 'page_ids'))
+                break
               case 'update_annotation': {
                 const annotationId = requireString(operation.annotation_id, 'annotation_id')
                 const existing = next.annotations.find(annotation => annotation.id === annotationId)
@@ -856,6 +1111,30 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                       ...operation.fill_color === undefined
                         ? {}
                         : { fillColor: operation.fill_color === null || operation.fill_color === '' ? undefined : operation.fill_color },
+                      ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                    }
+                  } else if (base.type === 'strike' || base.type === 'underline') {
+                    updated = {
+                      ...base,
+                      ...operation.color === undefined ? {} : { color: operation.color },
+                      ...operation.stroke_width === undefined
+                        ? {}
+                        : { strokeWidth: numberOr(operation.stroke_width, base.strokeWidth, 'stroke_width') },
+                      ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                    }
+                  } else if (base.type === 'note') {
+                    updated = {
+                      ...base,
+                      ...operation.text === undefined ? {} : { text: requireString(operation.text, 'text') },
+                      ...operation.color === undefined ? {} : { color: operation.color },
+                      ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
+                    }
+                  } else if (base.type === 'redact') {
+                    updated = {
+                      ...base,
+                      ...operation.fill_color === undefined && operation.color === undefined
+                        ? {}
+                        : { fillColor: (operation.fill_color ?? operation.color)! },
                       ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
                     }
                   } else {

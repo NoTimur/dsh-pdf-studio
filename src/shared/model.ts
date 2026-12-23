@@ -8,17 +8,24 @@ import {
   MAX_INK_POINTS,
   MAX_PAGES,
   type Annotation,
+  type FormField,
   type HighlightAnnotation,
   type ImageAnnotation,
   type InkAnnotation,
+  type NoteAnnotation,
+  type OcrPage,
+  type OcrWord,
   type PageInfo,
   type PageRotation,
   type Project,
   type ProjectDraft,
   type ProjectMeta,
   type RectAnnotation,
+  type RedactAnnotation,
   type SourceInfo,
+  type StrikeAnnotation,
   type TextAnnotation,
+  type UnderlineAnnotation,
 } from './types'
 
 export interface Rect {
@@ -240,9 +247,117 @@ function validateAnnotation(value: unknown): Annotation {
       }
       return image
     }
+    case 'strike': {
+      const strike: StrikeAnnotation = {
+        ...base,
+        type: 'strike',
+        color: colorHex(value.color, 'Rule color'),
+        strokeWidth: finiteNumber(value.strokeWidth, 'Rule thickness', 0.2, 40),
+      }
+      return strike
+    }
+    case 'underline': {
+      const underline: UnderlineAnnotation = {
+        ...base,
+        type: 'underline',
+        color: colorHex(value.color, 'Rule color'),
+        strokeWidth: finiteNumber(value.strokeWidth, 'Rule thickness', 0.2, 40),
+      }
+      return underline
+    }
+    case 'note': {
+      if (typeof value.text !== 'string' || value.text.length > 20000) invalid('Notes need text of at most 20,000 characters.')
+      const note: NoteAnnotation = {
+        ...base,
+        type: 'note',
+        text: value.text,
+        color: colorHex(value.color, 'Note color'),
+      }
+      return note
+    }
+    case 'redact': {
+      const redact: RedactAnnotation = {
+        ...base,
+        type: 'redact',
+        fillColor: colorHex(value.fillColor, 'Redaction color'),
+      }
+      return redact
+    }
     default:
-      invalid('Annotation type must be text, highlight, rect, ink, or image.')
+      invalid('Annotation type must be text, highlight, rect, ink, image, strike, underline, note, or redact.')
   }
+}
+
+const MAX_OCR_WORDS = 20000
+
+function validateOcrPages(value: unknown, pageById: Map<string, PageInfo>): OcrPage[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) invalid('ocr must be an array.')
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) invalid(`OCR entry ${index + 1} must be an object.`)
+    const pageId = checkId(entry.pageId, 'OCR page id')
+    if (!pageById.has(pageId)) invalid(`OCR entry ${index + 1} references a missing page.`)
+    if (typeof entry.language !== 'string' || !/^[a-z_+]{1,64}$/.test(entry.language)) invalid('OCR language is invalid.')
+    if (!Array.isArray(entry.words) || entry.words.length > MAX_OCR_WORDS) invalid(`An OCR page can have at most ${MAX_OCR_WORDS} words.`)
+    const words: OcrWord[] = entry.words.map((word: unknown, wordIndex: number) => {
+      if (!isRecord(word)) invalid(`OCR word ${wordIndex + 1} must be an object.`)
+      if (typeof word.text !== 'string' || word.text.length > 400) invalid(`OCR word ${wordIndex + 1} needs short text.`)
+      return {
+        text: word.text,
+        x: finiteNumber(word.x, `OCR word ${wordIndex + 1} x`, -MAX_PAGE_EDGE, MAX_PAGE_EDGE),
+        y: finiteNumber(word.y, `OCR word ${wordIndex + 1} y`, -MAX_PAGE_EDGE, MAX_PAGE_EDGE),
+        width: finiteNumber(word.width, `OCR word ${wordIndex + 1} width`, 0, MAX_PAGE_EDGE),
+        height: finiteNumber(word.height, `OCR word ${wordIndex + 1} height`, 0, MAX_PAGE_EDGE),
+        confidence: finiteNumber(word.confidence, `OCR word ${wordIndex + 1} confidence`, 0, 100),
+      }
+    })
+    return { pageId, language: entry.language, words, createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : new Date().toISOString() }
+  })
+}
+
+const FORM_FIELD_TYPES: ReadonlyArray<FormField['type']> = ['text', 'checkbox', 'radio', 'select', 'signature', 'unknown']
+
+function validateFormFields(value: unknown, sourceById: Map<string, SourceInfo>, pageById: Map<string, PageInfo>): FormField[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > 5000) invalid('form must be an array of at most 5,000 fields.')
+  const names = new Set<string>()
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) invalid(`Form field ${index + 1} must be an object.`)
+    const name = checkId(String(entry.name ?? ''), `Form field ${index + 1} name`)
+    if (names.has(name)) invalid(`Duplicate form field "${name}".`)
+    names.add(name)
+    const type = entry.type as FormField['type']
+    if (!FORM_FIELD_TYPES.includes(type)) invalid(`Form field "${name}" has an unknown type.`)
+    const sourceId = checkId(entry.sourceId, `Form field "${name}" source`)
+    if (!sourceById.has(sourceId)) invalid(`Form field "${name}" references a missing source.`)
+    const pageId = entry.pageId === undefined || entry.pageId === null ? null : checkId(entry.pageId, `Form field "${name}" page`)
+    if (pageId !== null && !pageById.has(pageId)) invalid(`Form field "${name}" references a missing page.`)
+    const rawRect = entry.rect
+    if (rawRect !== undefined && rawRect !== null && !isRecord(rawRect)) invalid(`Form field "${name}" rect must be an object.`)
+    const rect = rawRect === undefined || rawRect === null
+      ? null
+      : {
+          x: finiteNumber(rawRect.x, 'Form field x', -MAX_PAGE_EDGE, MAX_PAGE_EDGE),
+          y: finiteNumber(rawRect.y, 'Form field y', -MAX_PAGE_EDGE, MAX_PAGE_EDGE),
+          width: finiteNumber(rawRect.width, 'Form field width', 0, MAX_PAGE_EDGE),
+          height: finiteNumber(rawRect.height, 'Form field height', 0, MAX_PAGE_EDGE),
+        }
+    return {
+      name,
+      type,
+      sourceId,
+      pageId,
+      rect,
+      options: Array.isArray(entry.options)
+        ? entry.options.slice(0, 1000).map(option => String(option).slice(0, 500))
+        : [],
+      value: entry.value === undefined || entry.value === null ? null : String(entry.value).slice(0, 20000),
+      readOnly: entry.readOnly === true,
+      required: entry.required === true,
+      ...entry.multiline === true ? { multiline: true } : {},
+      ...Number.isInteger(entry.maxLength) && (entry.maxLength as number) >= 0 ? { maxLength: entry.maxLength as number } : {},
+    }
+  })
 }
 
 export function validateMeta(value: unknown): ProjectMeta {
@@ -285,8 +400,13 @@ export function validateDraft(value: unknown): ProjectDraft {
     if (page.sourceId !== null) {
       const source = sourceById.get(page.sourceId)
       if (source === undefined) invalid(`Page "${page.id}" references missing source "${page.sourceId}".`)
-      if (source.kind !== 'pdf') invalid(`Page "${page.id}" must reference a PDF source.`)
-      if (page.sourcePageIndex >= (source.pageCount ?? 0)) {
+      if (source.kind === 'image') {
+        // Flattened or redacted pages are drawn from a full-bleed image.
+        if (page.sourcePageIndex !== 0) invalid(`Image page "${page.id}" must reference image index 0.`)
+      } else if (source.kind !== 'pdf') {
+        invalid(`Page "${page.id}" must reference a PDF or image source.`)
+      }
+      if (source.kind === 'pdf' && page.sourcePageIndex >= (source.pageCount ?? 0)) {
         invalid(`Page "${page.id}" references page ${page.sourcePageIndex + 1} of a ${source.pageCount}-page PDF.`)
       }
     }
@@ -302,7 +422,9 @@ export function validateDraft(value: unknown): ProjectDraft {
       if (source.kind !== 'image') invalid(`Image annotation "${annotation.id}" must reference an image source.`)
     }
   }
-  return { name, sources, pages, annotations, meta: validateMeta(value.meta) }
+  const ocr = validateOcrPages(value.ocr, pageById)
+  const form = validateFormFields(value.form, sourceById, pageById)
+  return { name, sources, pages, annotations, meta: validateMeta(value.meta), ...ocr === undefined ? {} : { ocr }, ...form === undefined ? {} : { form } }
 }
 
 export function draftOf(project: Project): ProjectDraft {
@@ -312,6 +434,8 @@ export function draftOf(project: Project): ProjectDraft {
     pages: project.pages,
     annotations: project.annotations,
     meta: project.meta,
+    ...project.ocr === undefined ? {} : { ocr: project.ocr },
+    ...project.form === undefined ? {} : { form: project.form },
   }
 }
 
@@ -447,10 +571,21 @@ export function deletePages(project: ProjectDraft, pageIds: readonly string[]): 
   if (pageIds.length === 0) throw new PdfStudioError('BAD_REQUEST', 'Choose at least one page to delete.')
   const ids = new Set(pageIds)
   for (const id of ids) pageIndex(project, id)
+  const remaining = project.pages.filter(page => !ids.has(page.id))
+  const form = project.form?.map(field => {
+    if (field.pageId === null || !ids.has(field.pageId)) return field
+    const removed = project.pages.find(page => page.id === field.pageId)
+    const replacement = removed === undefined
+      ? undefined
+      : remaining.find(page => page.sourceId === removed.sourceId && page.sourcePageIndex === removed.sourcePageIndex)
+    return { ...field, pageId: replacement?.id ?? null }
+  })
   return {
     ...project,
-    pages: project.pages.filter(page => !ids.has(page.id)),
+    pages: remaining,
     annotations: project.annotations.filter(annotation => !ids.has(annotation.pageId)),
+    ocr: project.ocr?.filter(entry => !ids.has(entry.pageId)),
+    form,
   }
 }
 
@@ -469,7 +604,13 @@ export function duplicatePage(project: ProjectDraft, pageId: string): ProjectDra
   const copied = originals.map(annotation => ({ ...annotation, id: newId('an'), pageId: copy.id }))
   const pages = project.pages.slice()
   pages.splice(index + 1, 0, copy)
-  return { ...project, pages, annotations: [...project.annotations, ...copied] }
+  const copiedOcr = project.ocr?.filter(entry => entry.pageId === pageId).map(entry => ({ ...entry, pageId: copy.id })) ?? []
+  return {
+    ...project,
+    pages,
+    annotations: [...project.annotations, ...copied],
+    ...copiedOcr.length === 0 ? {} : { ocr: [...(project.ocr ?? []), ...copiedOcr] },
+  }
 }
 
 /** Duplicate pages in order; each copy lands directly after its source. */
@@ -546,6 +687,15 @@ export function appendSourcePages(project: ProjectDraft, source: SourceInfo, pag
   return addSourcePages(project, source, pages)
 }
 
+/** Add extracted form fields to a draft, ignoring names the project already knows. */
+export function appendFormFields(project: ProjectDraft, fields: readonly FormField[]): ProjectDraft {
+  if (fields.length === 0) return project
+  const known = new Set((project.form ?? []).map(field => field.name))
+  const fresh = fields.filter(field => !known.has(field.name))
+  if (fresh.length === 0) return project
+  return { ...project, form: [...(project.form ?? []), ...fresh] }
+}
+
 /** Add one annotation after checking its page and id. */
 export function addAnnotation(project: ProjectDraft, annotation: Annotation): ProjectDraft {
   if (project.annotations.length >= MAX_ANNOTATIONS) {
@@ -608,6 +758,107 @@ export function exportFileName(name: string): string {
   const base = name.trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() || 'document'
   const withoutPdf = base.replace(/\.pdf$/i, '')
   return `${withoutPdf}.pdf`
+}
+
+/** Store or replace the OCR text layer of one page. */
+export function setOcrPage(project: ProjectDraft, entry: OcrPage): ProjectDraft {
+  const others = (project.ocr ?? []).filter(candidate => candidate.pageId !== entry.pageId)
+  return { ...project, ocr: [...others, entry] }
+}
+
+/** Drop the OCR text layer of the given pages (every page when none are named). */
+export function removeOcr(project: ProjectDraft, pageIds: readonly string[] = []): ProjectDraft {
+  if (project.ocr === undefined) return project
+  if (pageIds.length === 0) return { ...project, ocr: [] }
+  const ids = new Set(pageIds)
+  return { ...project, ocr: project.ocr.filter(entry => !ids.has(entry.pageId)) }
+}
+
+/** Set the value of one form field; null clears it. */
+export function setFormFieldValue(project: ProjectDraft, name: string, value: string | null): ProjectDraft {
+  const field = project.form?.find(candidate => candidate.name === name)
+  if (field === undefined) throw new PdfStudioError('BAD_REQUEST', `Form field "${name}" was not found.`)
+  if (field.readOnly) throw new PdfStudioError('BAD_REQUEST', `Form field "${name}" is read-only.`)
+  const nextValue = value === null || value === '' ? null : value.slice(0, 20000)
+  if (field.type === 'checkbox' && nextValue !== null && nextValue !== 'true' && nextValue !== 'false') {
+    throw new PdfStudioError('BAD_REQUEST', 'A checkbox value must be "true" or "false".')
+  }
+  if (field.type === 'radio' && nextValue !== null && !field.options.includes(nextValue)) {
+    throw new PdfStudioError('BAD_REQUEST', `"${nextValue}" is not an option of "${name}".`)
+  }
+  return {
+    ...project,
+    form: project.form!.map(candidate => candidate.name === name ? { ...candidate, value: nextValue } : candidate),
+  }
+}
+
+/** Replace form field definitions while keeping the values already entered for fields that still exist. */
+export function replaceFormFields(project: ProjectDraft, fields: FormField[]): ProjectDraft {
+  const values = new Map((project.form ?? []).filter(field => field.value !== null).map(field => [field.name, field.value as string]))
+  return {
+    ...project,
+    form: fields.map(field => ({ ...field, value: field.readOnly ? null : values.get(field.name) ?? field.value ?? null })),
+  }
+}
+
+/**
+ * Point a page at a full-bleed image that already shows the page in its displayed orientation.
+ * Redaction marks and the OCR layer of that page are removed: the content they referred to is gone.
+ */
+export function flattenPageToImage(project: ProjectDraft, pageId: string, source: SourceInfo): ProjectDraft {
+  if (source.kind !== 'image') throw new PdfStudioError('BAD_REQUEST', 'A flattened page needs an image source.')
+  const index = pageIndex(project, pageId)
+  const previous = project.pages[index]!
+  const display = pageDisplaySize(previous)
+  const page: PageInfo = {
+    id: previous.id,
+    sourceId: source.id,
+    sourcePageIndex: 0,
+    rotation: 0,
+    width: display.width,
+    height: display.height,
+  }
+  const pages = project.pages.slice()
+  pages[index] = page
+  const ids = new Set<string>()
+  for (const annotation of project.annotations) {
+    if (annotation.pageId === pageId && annotation.type === 'redact') ids.add(annotation.id)
+  }
+  const annotations = project.annotations.filter(annotation => !ids.has(annotation.id))
+  let form = project.form
+  if (form !== undefined && form.some(field => field.pageId === pageId)) {
+    // A flattened page no longer has form widgets. Move fields to a duplicate of the same source
+    // page when one exists; otherwise drop them, because their widgets are gone.
+    const replacement = pages.find(candidate =>
+      candidate.id !== pageId && candidate.sourceId === previous.sourceId && candidate.sourcePageIndex === previous.sourcePageIndex)
+    form = form.flatMap(field => {
+      if (field.pageId !== pageId) return [field]
+      return replacement === undefined ? [] : [{ ...field, pageId: replacement.id }]
+    })
+    if (form.length === 0) form = undefined
+  }
+  return {
+    ...project,
+    sources: project.sources.some(candidate => candidate.id === source.id) ? project.sources : [...project.sources, source],
+    pages,
+    annotations,
+    ocr: project.ocr?.filter(entry => entry.pageId !== pageId),
+    form,
+  }
+}
+
+/** Convert an unrotated PDF user-space rectangle (origin bottom-left) to displayed page points. */
+export function formRectToDisplay(
+  rect: { x: number; y: number; width: number; height: number },
+  page: Pick<PageInfo, 'rotation' | 'width' | 'height' | 'cropX' | 'cropY'>,
+): { x: number; y: number; width: number; height: number } {
+  const upright = {
+    x: rect.x - (page.cropX ?? 0),
+    y: (page.cropY ?? 0) + page.height - (rect.y + rect.height),
+    width: rect.width,
+    height: rect.height,
+  }
+  return rotateRect(upright, page.rotation, page.width, page.height)
 }
 
 export function finite(value: unknown, fallback: number): number {

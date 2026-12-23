@@ -29,7 +29,7 @@ test('agent tools create, inspect, edit, and export a PDF Studio project', async
     }
     registerPdfStudioTools(fakeContext as never, service)
     assert.deepEqual([...tools.keys()].sort(), [
-      'pdf_studio_create', 'pdf_studio_edit', 'pdf_studio_export', 'pdf_studio_inspect', 'pdf_studio_list',
+      'pdf_studio_create', 'pdf_studio_edit', 'pdf_studio_export', 'pdf_studio_inspect', 'pdf_studio_list', 'pdf_studio_ocr', 'pdf_studio_redact',
     ])
     const exec = { signal: new AbortController().signal }
     const call = async (name: string, args: unknown): Promise<Record<string, any>> => {

@@ -5,6 +5,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fontkit from '@pdf-lib/fontkit'
 import {
+  PDFName,
+  PDFString,
   PDFDocument,
   LineCapStyle,
   concatTransformationMatrix,
@@ -18,17 +20,23 @@ import {
 } from 'pdf-lib'
 import { PdfStudioError, errorMessage } from '../shared/errors'
 import { pageDisplaySize, normalizeRotation } from '../shared/model'
+import { fillAndFlattenSource } from './forms'
 import type {
   Annotation,
   ImageAnnotation,
   ImageDimensions,
   InkAnnotation,
+  NoteAnnotation,
+  OcrWord,
   PageInfo,
   PageRotation,
   Project,
   RectAnnotation,
+  RedactAnnotation,
   SourceInfo,
+  StrikeAnnotation,
   TextAnnotation,
+  UnderlineAnnotation,
 } from '../shared/types'
 
 export type FontKey = 'regular' | 'bold' | 'italic' | 'boldItalic'
@@ -340,6 +348,84 @@ function drawInkAnnotation(page: PDFPage, annotation: InkAnnotation, displayHeig
   }
 }
 
+function colorComponents(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '')
+  return [
+    Number.parseInt(clean.slice(0, 2), 16) / 255,
+    Number.parseInt(clean.slice(2, 4), 16) / 255,
+    Number.parseInt(clean.slice(4, 6), 16) / 255,
+  ]
+}
+
+/** Convert a displayed rectangle into the unrotated PDF user-space rectangle of its page. */
+function displayRectToPdfRect(pageInfo: PageInfo, x: number, y: number, width: number, height: number): [number, number, number, number] {
+  const displayHeight = pageDisplaySize(pageInfo).height
+  const [a, b, c, d, e, f] = pageAnnotationTransform(pageInfo)
+  const corners: Array<[number, number]> = [
+    [x, displayHeight - y],
+    [x + width, displayHeight - y],
+    [x, displayHeight - y - height],
+    [x + width, displayHeight - y - height],
+  ]
+  const xs = corners.map(([lx, ly]) => a * lx + c * ly + e)
+  const ys = corners.map(([lx, ly]) => b * lx + d * ly + f)
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+/** Export a sticky note as a real PDF /Text annotation so viewers show their own note icon. */
+function addNoteAnnotation(page: PDFPage, annotation: NoteAnnotation, pageInfo: PageInfo, document: PDFDocument): void {
+  const rect = displayRectToPdfRect(pageInfo, annotation.x, annotation.y, annotation.width, annotation.height)
+  const note = document.context.obj({
+    Type: PDFName.of('Annot'),
+    Subtype: PDFName.of('Text'),
+    Rect: rect,
+    Contents: PDFString.of(annotation.text),
+    T: PDFString.of('PDF Studio'),
+    Subj: PDFString.of('Sticky note'),
+    Name: PDFName.of('Comment'),
+    C: colorComponents(annotation.color),
+    Open: false,
+    F: 4,
+  })
+  const reference = document.context.register(note)
+  const annots = page.node.Annots()
+  if (annots !== undefined) annots.push(reference)
+  else page.node.set(PDFName.of('Annots'), document.context.obj([reference]))
+}
+
+function drawRuleAnnotation(page: PDFPage, annotation: StrikeAnnotation | UnderlineAnnotation, displayHeight: number): void {
+  const y = annotation.type === 'strike'
+    ? annotation.y + annotation.height / 2
+    : annotation.y + annotation.height
+  page.drawLine({
+    start: { x: annotation.x, y: displayHeight - y },
+    end: { x: annotation.x + annotation.width, y: displayHeight - y },
+    thickness: annotation.strokeWidth,
+    color: parseColor(annotation.color),
+    opacity: annotation.opacity ?? 1,
+    lineCap: LineCapStyle.Round,
+  })
+}
+
+function drawRedactAnnotation(page: PDFPage, annotation: RedactAnnotation, displayHeight: number): void {
+  page.drawRectangle({
+    x: annotation.x,
+    y: displayHeight - annotation.y - annotation.height,
+    width: annotation.width,
+    height: annotation.height,
+    color: parseColor(annotation.fillColor),
+  })
+}
+
+async function embeddedFont(document: PDFDocument, fonts: Map<FontKey, EmbeddedFont>, key: FontKey): Promise<EmbeddedFont> {
+  const cached = fonts.get(key)
+  if (cached !== undefined) return cached
+  const font = await document.embedFont(await fontBytes(key), { subset: true })
+  const embedded = { font, supported: new Set(font.getCharacterSet()) }
+  fonts.set(key, embedded)
+  return embedded
+}
+
 interface BuildDependencies {
   readSource: (sourceId: string) => Promise<Uint8Array>
 }
@@ -350,70 +436,78 @@ async function drawPageAnnotations(
   pageInfo: PageInfo,
   document: PDFDocument,
   fonts: Map<FontKey, EmbeddedFont>,
-  images: Map<string, PDFImage>,
-  sources: ReadonlyMap<string, SourceInfo>,
-  dependencies: BuildDependencies,
+  getImage: (sourceId: string) => Promise<PDFImage>,
+  ocrWords: readonly OcrWord[] | undefined,
 ): Promise<void> {
-  if (annotations.length === 0) return
   const displayHeight = pageDisplaySize(pageInfo).height
-  const getFont = async (key: FontKey): Promise<EmbeddedFont> => {
-    const cached = fonts.get(key)
-    if (cached !== undefined) return cached
-    const font = await document.embedFont(await fontBytes(key), { subset: true })
-    const embedded = { font, supported: new Set(font.getCharacterSet()) }
-    fonts.set(key, embedded)
-    return embedded
-  }
-  const getImage = async (sourceId: string): Promise<PDFImage> => {
-    const cached = images.get(sourceId)
-    if (cached !== undefined) return cached
-    const source = sources.get(sourceId)
-    if (source === undefined || source.kind !== 'image') {
-      throw new PdfStudioError('INVALID_PROJECT', `Image source "${sourceId}" is missing.`)
-    }
-    const bytes = await dependencies.readSource(sourceId)
-    const meta = imageMetadata(bytes)
-    const embedded = meta.mime === 'image/png' ? await document.embedPng(bytes) : await document.embedJpg(bytes)
-    images.set(sourceId, embedded)
-    return embedded
-  }
-
-  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...pageAnnotationTransform(pageInfo)))
-  for (const annotation of annotations) {
-    switch (annotation.type) {
-      case 'text':
-        await drawTextAnnotation(page, annotation, displayHeight, await getFont(fontKey(annotation)))
-        break
-      case 'highlight':
-        page.drawRectangle({
-          x: annotation.x,
-          y: displayHeight - annotation.y - annotation.height,
-          width: annotation.width,
-          height: annotation.height,
-          color: parseColor(annotation.color),
-          opacity: annotation.opacity ?? 0.38,
-        })
-        break
-      case 'rect':
-        drawRectAnnotation(page, annotation, displayHeight)
-        break
-      case 'ink':
-        drawInkAnnotation(page, annotation, displayHeight)
-        break
-      case 'image': {
-        const embedded = await getImage((annotation as ImageAnnotation).sourceId)
-        page.drawImage(embedded, {
-          x: annotation.x,
-          y: displayHeight - annotation.y - annotation.height,
-          width: annotation.width,
-          height: annotation.height,
-          opacity: annotation.opacity ?? 1,
-        })
-        break
+  const hasOcr = ocrWords !== undefined && ocrWords.length > 0
+  if (annotations.length > 0 || hasOcr) {
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...pageAnnotationTransform(pageInfo)))
+    for (const annotation of annotations) {
+      switch (annotation.type) {
+        case 'text':
+          await drawTextAnnotation(page, annotation, displayHeight, await embeddedFont(document, fonts, fontKey(annotation)))
+          break
+        case 'highlight':
+          page.drawRectangle({
+            x: annotation.x,
+            y: displayHeight - annotation.y - annotation.height,
+            width: annotation.width,
+            height: annotation.height,
+            color: parseColor(annotation.color),
+            opacity: annotation.opacity ?? 0.38,
+          })
+          break
+        case 'rect':
+          drawRectAnnotation(page, annotation, displayHeight)
+          break
+        case 'ink':
+          drawInkAnnotation(page, annotation, displayHeight)
+          break
+        case 'strike':
+        case 'underline':
+          drawRuleAnnotation(page, annotation, displayHeight)
+          break
+        case 'redact':
+          drawRedactAnnotation(page, annotation, displayHeight)
+          break
+        case 'image': {
+          const embedded = await getImage((annotation as ImageAnnotation).sourceId)
+          page.drawImage(embedded, {
+            x: annotation.x,
+            y: displayHeight - annotation.y - annotation.height,
+            width: annotation.width,
+            height: annotation.height,
+            opacity: annotation.opacity ?? 1,
+          })
+          break
+        }
+        case 'note':
+          break // Added as a PDF text annotation below, outside the page transform.
       }
     }
+    if (hasOcr && ocrWords !== undefined) {
+      const embedded = await embeddedFont(document, fonts, 'regular')
+      for (const word of ocrWords) {
+        const text = sanitizeForFont(word.text, embedded.supported)
+        if (text === '') continue
+        const size = Math.max(3, word.height * 0.92)
+        page.drawText(text, {
+          x: word.x,
+          y: displayHeight - (word.y + word.height * 0.82),
+          size,
+          font: embedded.font,
+          color: rgb(0, 0, 0),
+          // Invisible but selectable/searchable, like a classic OCR text layer.
+          opacity: 0,
+        })
+      }
+    }
+    page.pushOperators(popGraphicsState())
   }
-  page.pushOperators(popGraphicsState())
+  for (const annotation of annotations) {
+    if (annotation.type === 'note') addNoteAnnotation(page, annotation, pageInfo, document)
+  }
 }
 
 /**
@@ -423,7 +517,7 @@ async function drawPageAnnotations(
 export async function buildProjectPdf(
   project: Project,
   dependencies: BuildDependencies,
-  options: { annotations?: boolean } = {},
+  options: { annotations?: boolean; forms?: boolean; ocrText?: boolean } = {},
 ): Promise<Uint8Array> {
   const output = await PDFDocument.create()
   output.registerFontkit(fontkit)
@@ -437,10 +531,41 @@ export async function buildProjectPdf(
     if (list === undefined) annotationsByPage.set(annotation.pageId, [annotation])
     else list.push(annotation)
   }
+  const ocrByPage = new Map((project.ocr ?? []).map(entry => [entry.pageId, entry]))
+  const formValuesBySource = new Map<string, Map<string, string>>()
+  if (project.form !== undefined && options.forms !== false) {
+    for (const field of project.form) {
+      if (field.value === null) continue
+      let values = formValuesBySource.get(field.sourceId)
+      if (values === undefined) {
+        values = new Map()
+        formValuesBySource.set(field.sourceId, values)
+      }
+      values.set(field.name, field.value)
+    }
+  }
+  const getImage = async (sourceId: string): Promise<PDFImage> => {
+    const cached = images.get(sourceId)
+    if (cached !== undefined) return cached
+    const source = sourcesById.get(sourceId)
+    if (source === undefined || source.kind !== 'image') {
+      throw new PdfStudioError('INVALID_PROJECT', `Image source "${sourceId}" is missing.`)
+    }
+    const bytes = await dependencies.readSource(sourceId)
+    const meta = imageMetadata(bytes)
+    const embedded = meta.mime === 'image/png' ? await output.embedPng(bytes) : await output.embedJpg(bytes)
+    images.set(sourceId, embedded)
+    return embedded
+  }
   const getSourceDocument = async (sourceId: string): Promise<PDFDocument> => {
     const cached = sourceDocuments.get(sourceId)
     if (cached !== undefined) return cached
-    const bytes = await dependencies.readSource(sourceId)
+    let bytes = await dependencies.readSource(sourceId)
+    const formValues = formValuesBySource.get(sourceId)
+    if (formValues !== undefined && formValues.size > 0) {
+      // Flattened form values survive page copying; AcroForms do not.
+      bytes = await fillAndFlattenSource(bytes, formValues)
+    }
     let source: PDFDocument
     try {
       source = await PDFDocument.load(bytes, { updateMetadata: false })
@@ -454,6 +579,10 @@ export async function buildProjectPdf(
     let page: PDFPage
     if (pageInfo.sourceId === null) {
       page = output.addPage([pageInfo.width, pageInfo.height])
+    } else if (sourcesById.get(pageInfo.sourceId)?.kind === 'image') {
+      const embedded = await getImage(pageInfo.sourceId)
+      page = output.addPage([pageInfo.width, pageInfo.height])
+      page.drawImage(embedded, { x: 0, y: 0, width: pageInfo.width, height: pageInfo.height })
     } else {
       const source = await getSourceDocument(pageInfo.sourceId)
       if (pageInfo.sourcePageIndex >= source.getPageCount()) {
@@ -464,18 +593,9 @@ export async function buildProjectPdf(
       page = output.addPage(copied)
     }
     page.setRotation(degrees(pageInfo.rotation))
-    if (options.annotations !== false) {
-      await drawPageAnnotations(
-        page,
-        annotationsByPage.get(pageInfo.id) ?? [],
-        pageInfo,
-        output,
-        fonts,
-        images,
-        sourcesById,
-        dependencies,
-      )
-    }
+    const pageAnnotations = options.annotations === false ? [] : annotationsByPage.get(pageInfo.id) ?? []
+    const ocrWords = options.ocrText === false ? undefined : ocrByPage.get(pageInfo.id)?.words
+    await drawPageAnnotations(page, pageAnnotations, pageInfo, output, fonts, getImage, ocrWords)
   }
   const meta = project.meta
   output.setTitle(meta.title ?? project.name)
