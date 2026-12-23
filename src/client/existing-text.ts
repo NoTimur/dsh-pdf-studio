@@ -1,5 +1,6 @@
 /** Geometry and colour helpers for editing text that is already part of a PDF page. */
 import type { PageViewport } from 'pdfjs-dist'
+import type { FontFamily } from '../shared/types'
 
 /** Structural subset of PDF.js text content used here; keeps this helper independent of internal type paths. */
 export interface PdfTextContentLike {
@@ -18,6 +19,7 @@ export interface ExistingTextRun {
   fontSize: number
   bold?: boolean
   italic?: boolean
+  fontFamily?: FontFamily
 }
 
 export interface SampledTextColors {
@@ -46,7 +48,7 @@ export function composeTransform(outer: readonly number[], inner: readonly numbe
 export function collectExistingTextRuns(
   content: PdfTextContentLike,
   viewport: PageViewport,
-  fontStyle?: (fontName: string) => { bold?: boolean; italic?: boolean } | undefined,
+  fontStyle?: (fontName: string) => { bold?: boolean; italic?: boolean; fontFamily?: FontFamily } | undefined,
 ): ExistingTextRun[] {
   const runs: ExistingTextRun[] = []
   content.items.forEach((value, itemIndex) => {
@@ -74,6 +76,7 @@ export function collectExistingTextRuns(
       fontSize,
       ...style?.bold === true ? { bold: true } : {},
       ...style?.italic === true ? { italic: true } : {},
+      ...style?.fontFamily === undefined ? {} : { fontFamily: style.fontFamily },
     })
   })
   return runs

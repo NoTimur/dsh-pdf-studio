@@ -159,9 +159,12 @@ export async function recognizePage(png: Uint8Array, language: string, cachePath
     }
     const blocks = (result.data as unknown as { blocks?: OcrBlockResult[] }).blocks ?? []
     const words: OcrWord[] = []
+    let lineIndex = 0
     for (const block of blocks) {
       for (const paragraph of block.paragraphs ?? []) {
         for (const line of paragraph.lines ?? []) {
+          const currentLine = lineIndex
+          lineIndex += 1
           for (const word of line.words ?? []) {
             const text = word.text.trim()
             if (text === '' || word.bbox === undefined) continue
@@ -174,6 +177,7 @@ export async function recognizePage(png: Uint8Array, language: string, cachePath
               width: Math.max(0, (x1 - x0) / scale),
               height: Math.max(0, (y1 - y0) / scale),
               confidence: Math.max(0, Math.min(100, Number(word.confidence) || 0)),
+              line: currentLine,
             })
           }
         }

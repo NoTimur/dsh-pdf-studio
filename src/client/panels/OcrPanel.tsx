@@ -86,6 +86,7 @@ export function OcrPanel({ t, project, selectedPageId, onRunOcr, onClearOcr, onC
         </section>
 
         <section className="pdfs-panel-section" aria-label={t('ocr.title')}>
+          {recognized.length > 0 && <p className="pdfs-hint">{t('ocr.editTip')}</p>}
           {recognized.length === 0
             ? <p className="pdfs-hint">{t('ocr.none')}</p>
             : (

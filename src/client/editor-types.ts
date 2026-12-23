@@ -1,4 +1,5 @@
 /** Editor-local types shared by the page workspace and annotation layer. */
+import type { FontFamily } from '../shared/types'
 
 export type Tool = 'select' | 'text' | 'edit-text' | 'highlight' | 'rect' | 'ink' | 'image' | 'strike' | 'underline' | 'note' | 'redact'
 
@@ -19,6 +20,9 @@ export interface TextStyle {
   color: string
   bold: boolean
   italic: boolean
+  fontFamily: FontFamily
+  underline: boolean
+  strikethrough: boolean
   align: 'left' | 'center' | 'right'
 }
 
@@ -69,7 +73,7 @@ export interface ToolDefaults {
 }
 
 export const DEFAULT_TOOL_DEFAULTS: ToolDefaults = {
-  text: { fontSize: 16, color: '#111827', bold: false, italic: false, align: 'left' },
+  text: { fontSize: 16, color: '#111827', bold: false, italic: false, fontFamily: 'sans', underline: false, strikethrough: false, align: 'left' },
   highlight: { color: '#ffe066', opacity: 0.42 },
   rect: { strokeColor: '#e5484d', fillColor: null, strokeWidth: 2, opacity: 1 },
   ink: { color: '#111827', strokeWidth: 2, opacity: 1 },
@@ -108,3 +112,19 @@ export const TEXT_PRESETS = [
   '#d97706',
   '#ffffff',
 ] as const
+
+export const FONT_FAMILY_LABELS: Record<FontFamily, string> = {
+  sans: 'Noto Sans',
+  serif: 'Noto Serif',
+  classic: 'Liberation Serif',
+  mono: 'Liberation Mono',
+  condensed: 'Liberation Sans Narrow',
+}
+
+export const FONT_FAMILY_CSS: Record<FontFamily, string> = {
+  sans: '"PDF Studio Sans", "Noto Sans", sans-serif',
+  serif: '"PDF Studio Serif", "Noto Serif", serif',
+  classic: '"PDF Studio Classic", "Liberation Serif", serif',
+  mono: '"PDF Studio Mono", "Liberation Mono", monospace',
+  condensed: '"PDF Studio Condensed", "Liberation Sans Narrow", sans-serif',
+}

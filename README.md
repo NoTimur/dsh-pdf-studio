@@ -19,7 +19,7 @@ Edit existing text, run local OCR, fill forms, redact content, annotate, sign, r
 
 [Install](#install) · [Quick start](#quick-start) · [What's inside](#what-you-can-do) · [OCR, forms & redaction](#local-ocr-forms-and-redaction) · [Agent tools](#agent-tools) · [Limits](#limits)
 
-**New in 0.3:** local OCR for English and Russian, PDF form filling, true page-flattening redaction, strikethrough, underline, sticky notes, and document search.
+**New in 0.3:** local OCR for English and Russian, PDF form filling, true page-flattening redaction, sticky notes, document search, and richer text formatting with five font families, underline, strikethrough, and an in-panel color picker.
 
 PDF Studio is a calm, local-first workspace for PDFs inside DeepSeek Harness. Drop in a document, edit text or mark it up, recognize scanned text, fill forms, redact sensitive parts, tidy the pages, and export a finished PDF. Open it from the left sidebar, or click **PDF Studio** in a chat composer to keep it beside the conversation. Projects live in your DSH profile, ready the next time you open the panel.
 
@@ -34,9 +34,9 @@ Your agent can work on the same projects through seven `pdf_studio_*` tools: cre
 ## What you can do
 
 - **Open anything, drop anything.** Pick a PDF from disk or drag it onto the library. **Blank PDF** starts a one-page A4 project.
-- **Edit the text that is already there.** Choose **Edit text**, click any horizontal line on the page, and type. PDF Studio samples the surrounding background and text colour, carries over font size and weight where it can, and places a real text annotation over the line. Longer edits wrap inside the text box rather than reflowing the rest of the page. On scanned pages, run OCR first and the recognized words become editable in the same way.
-- **Annotate live.** Add text boxes, highlighter marks, rectangles, **Strikethrough**, **Underline**, **Note** stickies, and freehand ink for signatures. Notes export as standard PDF sticky note annotations. Text wraps, uses bundled Noto Sans, and supports Latin, Cyrillic, and Greek.
-- **Recognize scanned text (OCR).** Open the **OCR** panel, choose English, Russian, or both, and recognize the current page or the whole document. Tesseract runs locally with bundled models; recognized words can be edited, searched in-app, and exported as an invisible text layer so other PDF tools can search the result too.
+- **Edit the text that is already there.** Choose **Edit text**, click any horizontal line on the page, and type. PDF Studio samples the surrounding background and text colour, carries over font size and weight where it can, and places a real text annotation over the line. Longer edits wrap inside the text box rather than reflowing the rest of the page. On scanned pages, run OCR first and the recognized lines become editable in the same way.
+- **Annotate live.** Add text boxes, highlighter marks, rectangles, **Strikethrough**, **Underline**, **Note** stickies, and freehand ink for signatures. Text wraps, uses five bundled font families (Noto Sans, Noto Serif, Liberation Serif, Liberation Mono, and Liberation Sans Narrow), and supports bold, italic, underline, strikethrough, alignment, and Latin, Cyrillic, and Greek. The custom color control opens an in-panel HSL picker instead of a popup outside the sidebar. The separate **Underline** and **Strikethrough** tools draw free-standing rules anywhere on the page.
+- **Recognize scanned text (OCR).** Open the **OCR** panel, choose English, Russian, or both, and recognize the current page or the whole document. Tesseract runs locally with bundled models. OCR groups words into lines; when recognition finishes, **Edit text** is selected automatically and clicking any recognized block opens that whole line for editing. Recognized text is searchable in the app and exported as an invisible text layer so other PDF tools can search the result too.
 - **Fill PDF forms.** PDF Studio discovers AcroForm fields when a PDF is imported. Open the **Form** panel to fill text fields, checkboxes, radio groups, and dropdowns. Values are written into the forms and flattened on export, so they survive page copying and open correctly elsewhere.
 - **Remove content for real.** Mark areas with the **Redact** tool, review the dark boxes, then choose **Apply redactions**. Affected pages are flattened to images and the original page content is removed from the export, so the marked content is no longer extractable. Read the redaction note below before using it on pages whose other text you need to keep selectable.
 - **Search every page.** The **Search** panel searches native text and invisible OCR text across the document and jumps to matching passages, highlighting them on the page.
@@ -84,9 +84,9 @@ The editor header adds **Search**, **OCR**, and **Form** buttons next to the Ins
 
 1. Open the **OCR** panel and choose a language: English, Russian, or English + Russian.
 2. Click **Recognize this page** or **Recognize all pages**. Recognition runs through Tesseract.js with bundled models; no network is used.
-3. Recognized words become editable with **Edit text**, searchable in the app, and part of an invisible text layer in preview and export.
+3. When recognition finishes, **Edit text** is selected automatically. Click any recognized line to edit the whole block; OCR groups words into lines rather than separate per-word targets. Recognized text is searchable in the app and part of an invisible text layer in preview and export.
 
-Recognition takes a few seconds per page the first time; later pages reuse the warm OCR engine. Decompressed language data is cached under `$DSH_HOME/pdf-studio/.ocr-cache`. Remove the text layer for one page or the whole project from the same panel. OCR covers English and Russian (Latin and Cyrillic) only; the bundled Noto Sans fonts cannot embed CJK text, so Chinese OCR is not included.
+Recognition takes a few seconds per page the first time; later pages reuse the warm OCR engine. Decompressed language data is cached under `$DSH_HOME/pdf-studio/.ocr-cache`. Remove the text layer for one page or the whole project from the same panel. OCR covers English and Russian (Latin and Cyrillic) only; the bundled fonts cannot embed CJK text, so Chinese OCR is not included.
 
 ### Forms
 
@@ -246,11 +246,11 @@ That design keeps ordinary page edits non-destructive and previews fast while yo
 
 - **It does not rewrite existing PDF text.** **Edit text** places a real text annotation over a sampled background cover; the original text stays underneath and remains searchable and extractable. Text boxes, highlights, rectangles, rules, notes, and ink are overlays too.
 - **Text editing is line-by-line and horizontal.** Longer edits wrap inside the text box instead of reflowing surrounding page content. Scanned pages become editable only after OCR.
-- **OCR is local but limited to English and Russian.** Bundled Tesseract models cover Latin and Cyrillic scripts; Chinese OCR is not included because the bundled Noto Sans fonts cannot embed CJK text. Emoji and CJK annotation text still export as `?`.
+- **OCR is local but limited to English and Russian.** Bundled Tesseract models cover Latin and Cyrillic scripts; Chinese OCR is not included because the bundled fonts cannot embed CJK text. Emoji and CJK annotation text still export as `?`.
 - **Applying redactions flattens the entire page.** Marked content is physically removed from the export, but the page becomes an image and all text on it stops being selectable or searchable — including unmarked text. Redaction marks alone do not remove content.
 - **Form values are flattened on export.** The exported PDF contains static appearances, not interactive AcroForm fields. Signature fields are not filled by the Form panel; draw a signature with **Draw** or sign elsewhere.
 - **Password-protected PDFs are rejected.** Remove the password and import the file again.
-- **Annotation text uses bundled Noto Sans.** Latin, Cyrillic, and Greek are covered. Emoji and CJK characters are replaced with `?` on export.
+- **Annotation text uses five bundled font families** (Noto Sans, Noto Serif, Liberation Serif, Liberation Mono, and Liberation Sans Narrow). Latin, Cyrillic, and Greek are covered. Emoji and CJK characters are replaced with `?` on export.
 - **Thumbnails show base pages only.** Annotations appear live on the canvas and in the exported PDF.
 
 ### Limits
@@ -264,6 +264,7 @@ That design keeps ordinary page edits non-destructive and previews fast while yo
 | OCR words per page | 20,000 |
 | Form fields per project | 5,000 |
 | OCR languages | `eng`, `rus`, `eng+rus` |
+| Text font families | Noto Sans, Noto Serif, Liberation Serif, Liberation Mono, Liberation Sans Narrow |
 | Applied redactions | Affected pages flattened to 200 DPI images |
 | Stored project JSON | 8 MB |
 | Image annotations | PNG and JPEG |
@@ -326,7 +327,7 @@ flowchart LR
   Agent["Agent tools<br/>pdf_studio_*"] --> Service["PdfStudioService"]
   API --> Service
   Service --> Library[("Project library<br/>project.json + sources")]
-  Service --> Builder["pdf-lib + Noto Sans<br/>page materializer"]
+  Service --> Builder["pdf-lib + bundled fonts<br/>page materializer"]
   Service --> OCR["Tesseract.js + bundled<br/>eng/rus models"]
   Service --> Render["PDF.js + @napi-rs/canvas<br/>page rasterizer"]
   UI --> Worker["PDF.js worker + cMaps<br/>/pdf-studio-assets"]
@@ -387,7 +388,7 @@ dsh-pdf-studio/
 │   └── client/       library screen, editor, annotation layer, OCR/Form/Search panels, locales, styles
 ├── assets/
 │   ├── ocr/          Tesseract eng/rus models and LSTM core
-│   ├── fonts/        bundled Noto Sans (OFL)
+│   ├── fonts/        bundled text fonts: Noto Sans, Noto Serif, Liberation (OFL)
 │   └── pdfjs/        worker, cMaps, standard fonts, WASM decoders
 ├── docs/             plugin detail image + README renders
 ├── examples/         sample input, stamp, and annotated output
@@ -408,7 +409,8 @@ PDF Studio stands on excellent open-source work:
 - [Tesseract.js](https://github.com/naptha/tesseract.js) and [tesseract.js-core](https://github.com/naptha/tesseract.js-core) — local OCR engine (Apache-2.0)
 - [Tesseract traineddata](https://github.com/tesseract-ocr/tessdata_best) — bundled English and Russian OCR models (Apache-2.0)
 - [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) — server-side page rasterization for OCR and redaction (MIT)
-- [Noto Sans](https://github.com/notofonts/noto-fonts) — annotation and UI font coverage (SIL OFL 1.1)
+- [Noto Sans](https://github.com/notofonts/noto-fonts) and [Noto Serif](https://github.com/notofonts/noto-fonts) — text and UI font coverage (SIL OFL 1.1)
+- [Liberation Fonts](https://github.com/liberationfonts/liberation-fonts) — Liberation Serif, Mono, and Sans Narrow families (SIL OFL 1.1)
 
 The [third-party notices](THIRD_PARTY_NOTICES.md) and [licenses](licenses) directory contain the full attribution details.
 

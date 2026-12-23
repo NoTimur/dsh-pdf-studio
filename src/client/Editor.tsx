@@ -27,6 +27,7 @@ import { AnnotationLayer } from './AnnotationLayer'
 import { DetailsDialog } from './DetailsDialog'
 import {
   DEFAULT_TOOL_DEFAULTS,
+  FONT_FAMILY_CSS,
   type Point,
   type Rect,
   type Tool,
@@ -100,6 +101,7 @@ import type {
   ImageAnnotation,
   InkAnnotation,
   NoteAnnotation,
+  FontFamily,
   PageInfo,
   Project,
   ProjectMeta,
@@ -145,21 +147,21 @@ const TOOL_DEFS: ReadonlyArray<{
 
 let measureContext: CanvasRenderingContext2D | null | undefined
 
-function measureCanvasText(text: string, fontSize: number, bold: boolean, italic = false): number | null {
+function measureCanvasText(text: string, fontSize: number, bold: boolean, italic = false, fontFamily: FontFamily = 'sans'): number | null {
   if (typeof document === 'undefined') return null
   if (measureContext === undefined) {
     const canvas = document.createElement('canvas')
     measureContext = canvas.getContext('2d')
   }
   if (measureContext === null) return null
-  measureContext.font = `${italic ? 'italic ' : ''}${bold ? 700 : 400} ${fontSize}px "PDF Studio Sans", "Noto Sans", sans-serif`
+  measureContext.font = `${italic ? 'italic ' : ''}${bold ? 700 : 400} ${fontSize}px ${FONT_FAMILY_CSS[fontFamily]}`
   const width = measureContext.measureText(text).width
   return Number.isFinite(width) ? width : null
 }
 
 /** Height of wrapped PDF Studio text, using the same word wrapping as the PDF exporter. */
-function measureWrappedTextHeight(text: string, width: number, fontSize: number, bold: boolean, italic: boolean): number | null {
-  const measure = (value: string): number | null => measureCanvasText(value, fontSize, bold, italic)
+function measureWrappedTextHeight(text: string, width: number, fontSize: number, bold: boolean, italic: boolean, fontFamily: FontFamily = 'sans'): number | null {
+  const measure = (value: string): number | null => measureCanvasText(value, fontSize, bold, italic, fontFamily)
   if (measure('M') === null) return null
   let lines = 0
   for (const paragraph of text.split('\n')) {
@@ -824,13 +826,25 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
         }
         const content = await page.getTextContent()
         await page.getOperatorList().catch(() => undefined)
-        const fontStyles = new Map<string, { bold?: boolean; italic?: boolean } | undefined>()
-        const fontStyleFor = (fontName: string): { bold?: boolean; italic?: boolean } | undefined => {
+        const fontStyles = new Map<string, { bold?: boolean; italic?: boolean; fontFamily?: FontFamily } | undefined>()
+        const fontStyleFor = (fontName: string): { bold?: boolean; italic?: boolean; fontFamily?: FontFamily } | undefined => {
           if (fontStyles.has(fontName)) return fontStyles.get(fontName)
-          let style: { bold?: boolean; italic?: boolean } | undefined
+          let style: { bold?: boolean; italic?: boolean; fontFamily?: FontFamily } | undefined
           try {
-            const font = page.commonObjs.get(fontName) as { bold?: boolean; italic?: boolean } | undefined
-            style = font === undefined ? undefined : { bold: font.bold === true, italic: font.italic === true }
+            const font = page.commonObjs.get(fontName) as { bold?: boolean; italic?: boolean; name?: string; fallbackName?: string } | undefined
+            if (font === undefined) {
+              style = undefined
+            } else {
+              const descriptor = `${font.name ?? ''} ${font.fallbackName ?? ''}`.toLowerCase()
+              const fontFamily: FontFamily = /mono|courier|consolas|menlo/.test(descriptor)
+                ? 'mono'
+                : /narrow|condensed/.test(descriptor)
+                  ? 'condensed'
+                  : /serif|times|georgia|roman/.test(descriptor)
+                    ? /times|georgia|roman/.test(descriptor) ? 'classic' : 'serif'
+                    : 'sans'
+              style = { bold: font.bold === true, italic: font.italic === true, fontFamily }
+            }
           } catch {
             style = undefined
           }
@@ -895,8 +909,11 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       if (!activeRef.current) return
       adoptServerProject(result.project, { keepTool: true })
     }
+    if (!activeRef.current) return
+    setTool('edit-text')
+    if (compact) setAuxPanel(null)
     showToast(tRef.current('ocr.done', { words, pages: options.pageIds.length }), 'info')
-  }, [adoptServerProject, ensureSaved, projectId, showToast])
+  }, [adoptServerProject, compact, ensureSaved, projectId, showToast])
 
   const clearOcrFromPanel = useCallback(async (pageIds?: string[]): Promise<void> => {
     await ensureSaved()
@@ -952,6 +969,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
         || annotation.fontSize !== previous.fontSize
         || annotation.bold !== previous.bold
         || annotation.italic !== previous.italic
+        || annotation.fontFamily !== previous.fontFamily
       if (changed) {
         const measured = measureWrappedTextHeight(
           annotation.text,
@@ -959,6 +977,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
           annotation.fontSize,
           annotation.bold === true,
           annotation.italic === true,
+          annotation.fontFamily ?? 'sans',
         )
         if (measured !== null) next = { ...annotation, height: measured }
       }
@@ -1123,6 +1142,9 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       color: defaults.text.color,
       ...defaults.text.bold ? { bold: true } : {},
       ...defaults.text.italic ? { italic: true } : {},
+      ...defaults.text.fontFamily !== 'sans' ? { fontFamily: defaults.text.fontFamily } : {},
+      ...defaults.text.underline ? { underline: true } : {},
+      ...defaults.text.strikethrough ? { strikethrough: true } : {},
       ...defaults.text.align !== 'left' ? { align: defaults.text.align } : {},
     }
     annotation.height = estimateTextBoxHeight(annotation)
@@ -1303,7 +1325,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
     const estimated = estimateTextBoxHeight({ text, width: annotation.width, fontSize: annotation.fontSize })
     const height = annotation.background === undefined
       ? estimated
-      : measureWrappedTextHeight(text, annotation.width, annotation.fontSize, annotation.bold === true, annotation.italic === true) ?? estimated
+      : measureWrappedTextHeight(text, annotation.width, annotation.fontSize, annotation.bold === true, annotation.italic === true, annotation.fontFamily ?? 'sans') ?? estimated
     const next: TextAnnotation = { ...annotation, text, height }
     commitProject(replaceAnnotation(current, next))
   }, [commitProject])
@@ -1718,7 +1740,8 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
     }
     if (annotationLimitReached()) return
     const fontSize = Math.max(4, Math.min(400, Math.round(run.fontSize * 100) / 100))
-    const measured = measureCanvasText(run.text, fontSize, run.bold === true, run.italic === true) ?? 0
+    const fontFamily = run.fontFamily ?? 'sans'
+    const measured = measureCanvasText(run.text, fontSize, run.bold === true, run.italic === true, fontFamily) ?? 0
     const availableWidth = Math.max(8, display.width - Math.max(0, run.x))
     const width = Math.min(availableWidth, Math.max(8, Math.max(run.width, measured + 2)))
     const colors = sampleTextColorsFromCanvas(mainRender.canvasRef.current, display, run)
@@ -1729,7 +1752,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       x: run.x,
       y: run.baseline - fontSize * 1.06,
       width,
-      height: measureWrappedTextHeight(run.text, width, fontSize, run.bold === true, run.italic === true)
+      height: measureWrappedTextHeight(run.text, width, fontSize, run.bold === true, run.italic === true, fontFamily)
         ?? estimateTextBoxHeight({ text: run.text, width, fontSize }),
       text: run.text,
       fontSize,
@@ -1738,6 +1761,7 @@ function EditorWorkspace({ projectId, initialProject, t, onBack, onDeleted }: Ed
       sourceItemIndex: run.itemIndex,
       ...run.bold === true ? { bold: true } : {},
       ...run.italic === true ? { italic: true } : {},
+      ...fontFamily !== 'sans' ? { fontFamily } : {},
     }
     commitProject(addAnnotationToProject(current.project, annotation))
     newTextAnnotationRef.current = annotation.id

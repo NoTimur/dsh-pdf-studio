@@ -6,6 +6,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { PdfStudioService } from '../src/host/service'
 import { rasterizePdfPage } from '../src/host/render'
 import { shutdownOcrWorkers } from '../src/host/ocr'
+import { collectExistingTextRuns } from '../src/client/existing-text'
 import { addAnnotation, newId, setFormFieldValue } from '../src/shared/model'
 import { extractPdfText, loadPdf, makeSamplePdf, withTempDir } from './helpers'
 
@@ -165,8 +166,18 @@ test('OCR recognizes a scanned page and exports an invisible searchable text lay
     assert.match(recognized, /OCR/)
     assert.match(recognized, /SAMPLE/)
 
-    const previewText = compact(await extractPdfText(await service.buildPreview(project.id, { annotations: false })))
+    const previewBytes = await service.buildPreview(project.id, { annotations: false })
+    const previewText = compact(await extractPdfText(previewBytes))
     assert.match(previewText, /SCANNED/)
+    const previewTask = getDocument({ data: new Uint8Array(previewBytes), useSystemFonts: true, isEvalSupported: false })
+    const previewDocument = await previewTask.promise
+    const previewPage = await previewDocument.getPage(1)
+    const runs = collectExistingTextRuns(await previewPage.getTextContent(), previewPage.getViewport({ scale: 1 }))
+    assert.ok(
+      runs.some(run => compact(run.text).includes('SCANNEDOCRSAMPLE')),
+      'OCR text should be exposed as line-level editable runs',
+    )
+    await previewDocument.destroy()
     const exportText = compact(await extractPdfText((await service.buildExport(project.id)).bytes))
     assert.match(exportText, /SCANNED/)
     assert.match(exportText, /OCR/)
@@ -213,5 +224,34 @@ test('strikeout, underline, notes, and redaction marks export correctly', async 
     const note = annotations.find(annotation => annotation.subtype?.toLowerCase() === 'text')
     assert.ok(note, 'sticky note should export as a PDF text annotation')
     assert.match(note.contentsObj?.str ?? '', /Check this paragraph/)
+  })
+})
+
+test('bundled font families and text underline/strikethrough export', async () => {
+  await withTempDir('pdf-studio-text-style', async (directory) => {
+    const service = new PdfStudioService({ root: `${directory}/library` })
+    const project = await service.createProject('Styled text', { blankPage: true })
+    const page = project.pages[0]!
+    await service.mutateProject(project.id, draft => addAnnotation(draft, {
+      id: newId('an'),
+      pageId: page.id,
+      type: 'text',
+      text: 'Styled text',
+      x: 40,
+      y: 40,
+      width: 280,
+      height: 70,
+      fontSize: 28,
+      color: '#000000',
+      fontFamily: 'serif',
+      underline: true,
+      strikethrough: true,
+    }))
+    const exported = await service.buildExport(project.id)
+    const raster = await rasterizePdfPage(exported.bytes, 0, 72)
+    const [ur, ug, ub] = await samplePixel(raster.png, 80, 73)
+    assert.ok(ur < 140 && ug < 140 && ub < 140, `text underline should be dark, got ${ur},${ug},${ub}`)
+    const [sr, sg, sb] = await samplePixel(raster.png, 80, 61)
+    assert.ok(sr < 140 && sg < 140 && sb < 140, `text strikethrough should be dark, got ${sr},${sg},${sb}`)
   })
 })

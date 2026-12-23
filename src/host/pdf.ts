@@ -23,6 +23,7 @@ import { pageDisplaySize, normalizeRotation } from '../shared/model'
 import { fillAndFlattenSource } from './forms'
 import type {
   Annotation,
+  FontFamily,
   ImageAnnotation,
   ImageDimensions,
   InkAnnotation,
@@ -39,13 +40,30 @@ import type {
   UnderlineAnnotation,
 } from '../shared/types'
 
-export type FontKey = 'regular' | 'bold' | 'italic' | 'boldItalic'
+type FontStyleKey = 'regular' | 'bold' | 'italic' | 'boldItalic'
+export type FontKey = `${FontFamily}:${FontStyleKey}`
 
 const FONT_FILES: Record<FontKey, string> = {
-  regular: 'NotoSans-Regular.ttf',
-  bold: 'NotoSans-Bold.ttf',
-  italic: 'NotoSans-Italic.ttf',
-  boldItalic: 'NotoSans-BoldItalic.ttf',
+  'sans:regular': 'NotoSans-Regular.ttf',
+  'sans:bold': 'NotoSans-Bold.ttf',
+  'sans:italic': 'NotoSans-Italic.ttf',
+  'sans:boldItalic': 'NotoSans-BoldItalic.ttf',
+  'serif:regular': 'NotoSerif-Regular.ttf',
+  'serif:bold': 'NotoSerif-Bold.ttf',
+  'serif:italic': 'NotoSerif-Italic.ttf',
+  'serif:boldItalic': 'NotoSerif-BoldItalic.ttf',
+  'classic:regular': 'LiberationSerif-Regular.ttf',
+  'classic:bold': 'LiberationSerif-Bold.ttf',
+  'classic:italic': 'LiberationSerif-Italic.ttf',
+  'classic:boldItalic': 'LiberationSerif-BoldItalic.ttf',
+  'mono:regular': 'LiberationMono-Regular.ttf',
+  'mono:bold': 'LiberationMono-Bold.ttf',
+  'mono:italic': 'LiberationMono-Italic.ttf',
+  'mono:boldItalic': 'LiberationMono-BoldItalic.ttf',
+  'condensed:regular': 'LiberationSansNarrow-Regular.ttf',
+  'condensed:bold': 'LiberationSansNarrow-Bold.ttf',
+  'condensed:italic': 'LiberationSansNarrow-Italic.ttf',
+  'condensed:boldItalic': 'LiberationSansNarrow-BoldItalic.ttf',
 }
 
 const FONT_CACHE = new Map<FontKey, Uint8Array>()
@@ -213,10 +231,14 @@ export function pageAnnotationTransform(page: PageInfo): [number, number, number
 }
 
 function fontKey(annotation: TextAnnotation): FontKey {
-  if (annotation.bold === true && annotation.italic === true) return 'boldItalic'
-  if (annotation.bold === true) return 'bold'
-  if (annotation.italic === true) return 'italic'
-  return 'regular'
+  const style: FontStyleKey = annotation.bold === true && annotation.italic === true
+    ? 'boldItalic'
+    : annotation.bold === true
+      ? 'bold'
+      : annotation.italic === true
+        ? 'italic'
+        : 'regular'
+  return `${annotation.fontFamily ?? 'sans'}:${style}`
 }
 
 interface EmbeddedFont {
@@ -278,6 +300,7 @@ function drawTextAnnotation(
   embedded: EmbeddedFont,
 ): void {
   const color = parseColor(annotation.color)
+  const opacity = annotation.opacity ?? 1
   const lineHeight = annotation.fontSize * 1.35
   const top = displayHeight - annotation.y
   if (annotation.background !== undefined) {
@@ -300,16 +323,30 @@ function drawTextAnnotation(
         : annotation.align === 'right'
           ? annotation.width - width
           : 0
+      const baseline = top - lineIndex * lineHeight - annotation.fontSize * 1.06
       if (line !== '') {
         page.drawText(line, {
           x: annotation.x + alignOffset,
           // Noto Sans' CSS line box puts the first baseline about 1.06em below the top.
-          y: top - lineIndex * lineHeight - annotation.fontSize * 1.06,
+          y: baseline,
           size: annotation.fontSize,
           font: embedded.font,
           color,
-          opacity: annotation.opacity ?? 1,
+          opacity,
         })
+        if (annotation.underline === true || annotation.strikethrough === true) {
+          const thickness = Math.max(0.6, annotation.fontSize * 0.06)
+          const startX = annotation.x + alignOffset
+          const endX = startX + width
+          if (annotation.underline === true) {
+            const underlineY = baseline - annotation.fontSize * 0.12
+            page.drawLine({ start: { x: startX, y: underlineY }, end: { x: endX, y: underlineY }, thickness, color, opacity })
+          }
+          if (annotation.strikethrough === true) {
+            const strikeY = baseline + annotation.fontSize * 0.32
+            page.drawLine({ start: { x: startX, y: strikeY }, end: { x: endX, y: strikeY }, thickness, color, opacity })
+          }
+        }
       }
       lineIndex += 1
     }
@@ -426,6 +463,41 @@ async function embeddedFont(document: PDFDocument, fonts: Map<FontKey, EmbeddedF
   return embedded
 }
 
+interface OcrLineBox {
+  text: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** Rebuild OCR lines from word boxes so Edit text can target a whole line, not single words. */
+function groupOcrLines(words: readonly OcrWord[]): OcrLineBox[] {
+  const buckets = new Map<string, OcrWord[]>()
+  for (const word of words) {
+    const key = word.line !== undefined
+      ? `line:${word.line}`
+      : `y:${Math.round((word.y + word.height / 2) / 6)}`
+    const bucket = buckets.get(key)
+    if (bucket === undefined) buckets.set(key, [word])
+    else bucket.push(word)
+  }
+  return [...buckets.values()].map(lineWords => {
+    const sorted = lineWords.slice().sort((a, b) => a.x - b.x)
+    const x = Math.min(...sorted.map(word => word.x))
+    const y = Math.min(...sorted.map(word => word.y))
+    const right = Math.max(...sorted.map(word => word.x + word.width))
+    const bottom = Math.max(...sorted.map(word => word.y + word.height))
+    return {
+      text: sorted.map(word => word.text).join(' '),
+      x,
+      y,
+      width: Math.max(1, right - x),
+      height: Math.max(1, bottom - y),
+    }
+  }).sort((a, b) => a.y - b.y || a.x - b.x)
+}
+
 interface BuildDependencies {
   readSource: (sourceId: string) => Promise<Uint8Array>
 }
@@ -487,14 +559,14 @@ async function drawPageAnnotations(
       }
     }
     if (hasOcr && ocrWords !== undefined) {
-      const embedded = await embeddedFont(document, fonts, 'regular')
-      for (const word of ocrWords) {
-        const text = sanitizeForFont(word.text, embedded.supported)
+      const embedded = await embeddedFont(document, fonts, 'sans:regular')
+      for (const line of groupOcrLines(ocrWords)) {
+        const text = sanitizeForFont(line.text, embedded.supported)
         if (text === '') continue
-        const size = Math.max(3, word.height * 0.92)
+        const size = Math.max(3, line.height * 0.92)
         page.drawText(text, {
-          x: word.x,
-          y: displayHeight - (word.y + word.height * 0.82),
+          x: line.x,
+          y: displayHeight - (line.y + line.height * 0.82),
           size,
           font: embedded.font,
           color: rgb(0, 0, 0),

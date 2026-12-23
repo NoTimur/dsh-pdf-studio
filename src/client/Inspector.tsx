@@ -1,5 +1,5 @@
 /** Right-hand inspector for annotation styles, tool defaults, and page/document actions. */
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   IconAlignCenter,
   IconAlignLeft,
@@ -13,10 +13,13 @@ import {
   IconRedact,
   IconRotateCcw,
   IconRotateCw,
+  IconStrike,
   IconTrash,
+  IconUnderline,
 } from './icons'
 import {
   COLOR_PRESETS,
+  FONT_FAMILY_LABELS,
   HIGHLIGHT_PRESETS,
   TEXT_PRESETS,
   type HighlightStyle,
@@ -28,8 +31,10 @@ import {
 } from './editor-types'
 import type { PdfStudioTranslate } from './locales'
 import { pageDisplaySize } from '../shared/model'
+import { FONT_FAMILIES } from '../shared/types'
 import type {
   Annotation,
+  FontFamily,
   HighlightAnnotation,
   ImageAnnotation,
   InkAnnotation,
@@ -77,6 +82,51 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+function hexToHsl(value: string): [number, number, number] {
+  const clean = value.replace('#', '')
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return [0, 0, 0]
+  const r = Number.parseInt(clean.slice(0, 2), 16) / 255
+  const g = Number.parseInt(clean.slice(2, 4), 16) / 255
+  const b = Number.parseInt(clean.slice(4, 6), 16) / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const lightness = (max + min) / 2
+  let hue = 0
+  let saturation = 0
+  if (max !== min) {
+    const delta = max - min
+    saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min)
+    if (max === r) hue = (g - b) / delta + (g < b ? 6 : 0)
+    else if (max === g) hue = (b - r) / delta + 2
+    else hue = (r - g) / delta + 4
+    hue *= 60
+  }
+  return [Math.round(hue), Math.round(saturation * 100), Math.round(lightness * 100)]
+}
+
+function hslToHex(hue: number, saturation: number, lightness: number): string {
+  const s = saturation / 100
+  const l = lightness / 100
+  const h = ((hue % 360) + 360) % 360 / 360
+  if (s === 0) {
+    const value = Math.round(l * 255).toString(16).padStart(2, '0')
+    return `#${value}${value}${value}`
+  }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const channel = (offset: number): string => {
+    let t = h + offset
+    if (t < 0) t += 1
+    if (t > 1) t -= 1
+    const value = t < 1 / 6 ? p + (q - p) * 6 * t
+      : t < 1 / 2 ? q
+        : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6
+          : p
+    return Math.round(value * 255).toString(16).padStart(2, '0')
+  }
+  return `#${channel(1 / 3)}${channel(0)}${channel(-1 / 3)}`
+}
+
 function ColorField({ t, label, value, presets, onChange }: {
   t: PdfStudioTranslate
   label: string
@@ -85,6 +135,16 @@ function ColorField({ t, label, value, presets, onChange }: {
   onChange: (color: string) => void
 }) {
   const normalized = value.toLowerCase()
+  const [open, setOpen] = useState(false)
+  const [hsl, setHsl] = useState<[number, number, number]>(() => hexToHsl(value))
+  useEffect(() => {
+    if (!open) setHsl(hexToHsl(value))
+  }, [value, open])
+  const apply = (next: [number, number, number]): void => {
+    setHsl(next)
+    onChange(hslToHex(next[0], next[1], next[2]))
+  }
+  const customActive = !presets.some(color => color.toLowerCase() === normalized)
   return (
     <Field label={label}>
       <div className="pdfs-color-row">
@@ -98,14 +158,53 @@ function ColorField({ t, label, value, presets, onChange }: {
               aria-label={`${label} ${color}`}
               aria-pressed={normalized === color}
               title={color}
-              onClick={() => { onChange(color) }}
+              onClick={() => { setOpen(false); onChange(color) }}
             />
           ))}
         </div>
-        <label className="pdfs-color-custom" title={t('inspector.color')}>
-          <input type="color" value={value} aria-label={t('inspector.color')} onChange={event => { onChange(event.target.value) }} />
-        </label>
+        <button
+          type="button"
+          className={`pdfs-color-custom${customActive || open ? ' is-active' : ''}`}
+          style={{ background: value }}
+          aria-label={t('inspector.customColor')}
+          aria-expanded={open}
+          title={t('inspector.customColor')}
+          onClick={() => {
+            setHsl(hexToHsl(value))
+            setOpen(current => !current)
+          }}
+        />
       </div>
+      {open && (
+        <div className="pdfs-color-picker" role="group" aria-label={t('inspector.customColor')}>
+          <div className="pdfs-color-picker-head">
+            <span className="pdfs-color-preview" style={{ background: value }} aria-hidden="true" />
+            <code className="pdfs-color-hex">{value.toUpperCase()}</code>
+            <button type="button" className="pdfs-icon-btn" onClick={() => { setOpen(false) }}
+              aria-label={t('action.close')} title={t('action.close')}>
+              <IconClose size={14} />
+            </button>
+          </div>
+          <label className="pdfs-color-slider">
+            <span>{t('inspector.hue')}</span>
+            <input type="range" min={0} max={360} step={1} value={hsl[0]}
+              onChange={event => { apply([Number(event.target.value), hsl[1], hsl[2]]) }} />
+            <output>{hsl[0]}°</output>
+          </label>
+          <label className="pdfs-color-slider">
+            <span>{t('inspector.saturation')}</span>
+            <input type="range" min={0} max={100} step={1} value={hsl[1]}
+              onChange={event => { apply([hsl[0], Number(event.target.value), hsl[2]]) }} />
+            <output>{hsl[1]}%</output>
+          </label>
+          <label className="pdfs-color-slider">
+            <span>{t('inspector.lightness')}</span>
+            <input type="range" min={0} max={100} step={1} value={hsl[2]}
+              onChange={event => { apply([hsl[0], hsl[1], Number(event.target.value)]) }} />
+            <output>{hsl[2]}%</output>
+          </label>
+        </div>
+      )}
     </Field>
   )
 }
@@ -175,6 +274,18 @@ function TextControls({ t, value, onChange }: {
 }) {
   return (
     <div className="pdfs-controls">
+      <Field label={t('inspector.font')}>
+        <select
+          className="pdfs-select"
+          value={value.fontFamily}
+          aria-label={t('inspector.font')}
+          onChange={event => { onChange({ fontFamily: event.target.value as FontFamily }) }}
+        >
+          {FONT_FAMILIES.map(family => (
+            <option key={family} value={family}>{FONT_FAMILY_LABELS[family]}</option>
+          ))}
+        </select>
+      </Field>
       <ColorField t={t} label={t('inspector.color')} value={value.color} presets={TEXT_PRESETS} onChange={color => { onChange({ color }) }} />
       <RangeField label={t('inspector.fontSize')} value={value.fontSize} min={Math.min(8, value.fontSize)}
         max={Math.max(72, value.fontSize)} step={0.1} display={`${value.fontSize} pt`}
@@ -188,6 +299,16 @@ function TextControls({ t, value, onChange }: {
           <button type="button" className={`pdfs-toggle pdfs-toggle-italic${value.italic ? ' is-active' : ''}`}
             aria-label={t('inspector.italic')} aria-pressed={value.italic} title={t('inspector.italic')}
             onClick={() => { onChange({ italic: !value.italic }) }}>I</button>
+          <button type="button" className={`pdfs-toggle${value.underline ? ' is-active' : ''}`}
+            aria-label={t('inspector.underline')} aria-pressed={value.underline} title={t('inspector.underline')}
+            onClick={() => { onChange({ underline: !value.underline }) }}>
+            <IconUnderline size={15} />
+          </button>
+          <button type="button" className={`pdfs-toggle${value.strikethrough ? ' is-active' : ''}`}
+            aria-label={t('inspector.strikethrough')} aria-pressed={value.strikethrough} title={t('inspector.strikethrough')}
+            onClick={() => { onChange({ strikethrough: !value.strikethrough }) }}>
+            <IconStrike size={15} />
+          </button>
         </div>
       </div>
       <AlignField t={t} value={value.align} onChange={align => { onChange({ align }) }} />
@@ -371,7 +492,16 @@ export function Inspector({
         <>
           <TextControls
             t={t}
-            value={{ fontSize: text.fontSize, color: text.color, bold: text.bold === true, italic: text.italic === true, align: text.align ?? 'left' }}
+            value={{
+              fontSize: text.fontSize,
+              color: text.color,
+              bold: text.bold === true,
+              italic: text.italic === true,
+              fontFamily: text.fontFamily ?? 'sans',
+              underline: text.underline === true,
+              strikethrough: text.strikethrough === true,
+              align: text.align ?? 'left',
+            }}
             onChange={patch => { onChangeSelected({ ...text, ...patch }, coalesce(Object.keys(patch).join(','))) }}
           />
           {text.background !== undefined && (

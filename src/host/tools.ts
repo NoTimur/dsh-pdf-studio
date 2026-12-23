@@ -9,8 +9,10 @@ import { PdfStudioError, errorMessage } from '../shared/errors'
 import {
   A4_HEIGHT,
   A4_WIDTH,
+  FONT_FAMILIES,
   MAX_PDF_BYTES,
   type Annotation,
+  type FontFamily,
   type ImageAnnotation,
   type NoteAnnotation,
   type Project,
@@ -217,6 +219,9 @@ function annotationSummary(annotation: Annotation) {
       color: annotation.color,
       bold: annotation.bold === true,
       italic: annotation.italic === true,
+      fontFamily: annotation.fontFamily ?? 'sans',
+      underline: annotation.underline === true,
+      strikethrough: annotation.strikethrough === true,
       align: annotation.align ?? 'left',
       background: annotation.background ?? null,
       sourceItemIndex: annotation.sourceItemIndex ?? null,
@@ -345,7 +350,7 @@ type EditOperation =
   | { kind: 'remove_annotations'; annotation_ids: string[] }
   | { kind: 'import_pdf'; file_path: string; index?: number }
   | { kind: 'add_image'; page_id: string; file_path: string; x: number; y: number; width?: number; height?: number; opacity?: number }
-  | { kind: 'add_text'; page_id: string; text: string; x: number; y: number; width: number; font_size?: number; color?: string; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; opacity?: number; background?: string }
+  | { kind: 'add_text'; page_id: string; text: string; x: number; y: number; width: number; font_size?: number; color?: string; bold?: boolean; italic?: boolean; font_family?: FontFamily; underline?: boolean; strikethrough?: boolean; align?: 'left' | 'center' | 'right'; opacity?: number; background?: string }
   | { kind: 'add_highlight'; page_id: string; x: number; y: number; width: number; height: number; color?: string; opacity?: number }
   | { kind: 'add_rect'; page_id: string; x: number; y: number; width: number; height: number; stroke_color?: string; fill_color?: string | null; stroke_width?: number; opacity?: number }
   | { kind: 'add_ink'; page_id: string; points: Array<{ x: number; y: number }>; color?: string; stroke_width?: number; opacity?: number }
@@ -361,6 +366,9 @@ type EditOperation =
     color?: string
     bold?: boolean
     italic?: boolean
+    font_family?: FontFamily
+    underline?: boolean
+    strikethrough?: boolean
     align?: 'left' | 'center' | 'right'
     opacity?: number
     stroke_color?: string
@@ -475,6 +483,9 @@ const OPERATION_SCHEMA = {
           color: { type: 'string' as const, description: 'Hex color such as #111827.' },
           bold: { type: 'boolean' as const },
           italic: { type: 'boolean' as const },
+          font_family: { type: 'string' as const, enum: [...FONT_FAMILIES], description: 'Font family; defaults to sans (Noto Sans).' },
+          underline: { type: 'boolean' as const, description: 'Underline each wrapped line of text.' },
+          strikethrough: { type: 'boolean' as const, description: 'Strike through each wrapped line of text.' },
           align: { type: 'string' as const, enum: ['left', 'center', 'right'] },
           opacity: { type: 'number' as const, description: '0 to 1.' },
           background: { type: 'string' as const, description: 'Optional opaque hex background behind the text, useful when covering existing page text.' },
@@ -541,6 +552,9 @@ const OPERATION_SCHEMA = {
           color: { type: 'string' as const, description: 'New hex color for text, highlight, ink, or stroke.' },
           bold: { type: 'boolean' as const, description: 'Text weight.' },
           italic: { type: 'boolean' as const, description: 'Text style.' },
+          font_family: { type: 'string' as const, enum: [...FONT_FAMILIES], description: 'Font family for a text annotation.' },
+          underline: { type: 'boolean' as const, description: 'Underline text.' },
+          strikethrough: { type: 'boolean' as const, description: 'Strike through text.' },
           align: { type: 'string' as const, enum: ['left', 'center', 'right'] },
           opacity: { type: 'number' as const, description: '0 to 1.' },
           stroke_color: { type: 'string' as const, description: 'New border color for a rectangle.' },
@@ -633,6 +647,14 @@ function stringOr(value: unknown, fallback: string, label: string): string {
   if (value === undefined) return fallback
   if (typeof value !== 'string') throw new PdfStudioError('BAD_REQUEST', `${label} must be a string.`)
   return value
+}
+
+function optionalFontFamily(value: unknown): FontFamily | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !(FONT_FAMILIES as readonly string[]).includes(value)) {
+    throw new PdfStudioError('BAD_REQUEST', `font_family must be one of ${FONT_FAMILIES.join(', ')}.`)
+  }
+  return value as FontFamily
 }
 
 function requirePageId(value: unknown, label: string): string {
@@ -757,7 +779,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
 
   ctx.tools.register(defineTool({
     name: 'pdf_studio_edit',
-    description: 'Edit a PDF Studio project atomically: rename, set metadata, rotate, delete, duplicate, reorder or insert pages, import PDFs, remove or update annotations, add text boxes, highlights, rectangles, freehand ink, images, strikeout/underline rules, sticky notes (exported as real PDF note annotations), or redaction marks, set form field values, and remove OCR layers. Strikeout, underline, redaction, and annotation text are burned into the PDF on export. Use pdf_studio_inspect first for page ids and dimensions. Rotate pages before placing new annotations if exact alignment matters. Use pdf_studio_redact to apply redaction marks and pdf_studio_ocr to recognize text.',
+    description: 'Edit a PDF Studio project atomically: rename, set metadata, rotate, delete, duplicate, reorder or insert pages, import PDFs, remove or update annotations, add text boxes (five bundled font families, underline, strikethrough), highlights, rectangles, freehand ink, images, strikeout/underline rules, sticky notes (exported as real PDF note annotations), or redaction marks, set form field values, and remove OCR layers. Strikeout, underline, redaction, and annotation text are burned into the PDF on export. Use pdf_studio_inspect first for page ids and dimensions. Rotate pages before placing new annotations if exact alignment matters. Use pdf_studio_redact to apply redaction marks and pdf_studio_ocr to recognize text.',
     parameters: {
       project_id: { type: 'string', required: true, description: 'Project id.' },
       operations: OPERATION_SCHEMA,
@@ -871,6 +893,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                 const fontSize = numberOr(operation.font_size, 16, 'font_size')
                 const width = numberOr(operation.width, 200, 'width')
                 const background = operation.background
+                const fontFamily = optionalFontFamily(operation.font_family)
                 const annotation: TextAnnotation = {
                   id: newId('an'),
                   pageId,
@@ -884,6 +907,9 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                   color: stringOr(operation.color, '#111827', 'color'),
                   ...operation.bold === true ? { bold: true } : {},
                   ...operation.italic === true ? { italic: true } : {},
+                  ...fontFamily === undefined ? {} : { fontFamily },
+                  ...operation.underline === true ? { underline: true } : {},
+                  ...operation.strikethrough === true ? { strikethrough: true } : {},
                   ...operation.align === 'center' || operation.align === 'right' ? { align: operation.align } : {},
                   ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
                   ...background === undefined || background === null || background === '' ? {} : { background },
@@ -1038,6 +1064,7 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                   || operation.width !== undefined || operation.height !== undefined
                   || operation.text !== undefined || operation.font_size !== undefined
                   || operation.color !== undefined || operation.bold !== undefined || operation.italic !== undefined
+                  || operation.font_family !== undefined || operation.underline !== undefined || operation.strikethrough !== undefined
                   || operation.align !== undefined || operation.opacity !== undefined
                   || operation.stroke_color !== undefined || operation.fill_color !== undefined || operation.stroke_width !== undefined
                   || operation.background !== undefined
@@ -1087,6 +1114,9 @@ export function registerPdfStudioTools(ctx: Context, service: PdfStudioService):
                       ...operation.color === undefined ? {} : { color: operation.color },
                       ...operation.bold === undefined ? {} : { bold: operation.bold },
                       ...operation.italic === undefined ? {} : { italic: operation.italic },
+                      ...operation.font_family === undefined ? {} : { fontFamily: optionalFontFamily(operation.font_family) },
+                      ...operation.underline === undefined ? {} : { underline: operation.underline === true },
+                      ...operation.strikethrough === undefined ? {} : { strikethrough: operation.strikethrough === true },
                       ...operation.align === undefined ? {} : { align: operation.align },
                       ...operation.opacity === undefined ? {} : { opacity: operation.opacity },
                       ...operation.background === undefined

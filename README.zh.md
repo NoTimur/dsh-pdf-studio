@@ -19,7 +19,7 @@
 
 [安装](#安装) · [快速开始](#快速开始) · [你可以做什么](#你可以做什么) · [OCR、表单与涂黑删除](#本地-ocr表单与涂黑删除) · [智能体工具](#智能体工具) · [限制](#限制)
 
-**0.3 新功能：** 面向英语和俄语的本地 OCR、PDF 表单填写、真正将页面扁平化的涂黑删除、删除线、下划线、便签和文档搜索。
+**0.3 新功能：** 面向英语和俄语的本地 OCR、PDF 表单填写、真正将页面扁平化的涂黑删除、便签、文档搜索，以及更丰富的文本格式：五种字体、下划线、删除线和面板内颜色选择器。
 
 PDF Studio 是 DeepSeek Harness 中一个简洁的本地优先 PDF 工作区。放入文档，编辑文字或添加标注、识别扫描文本、填写表单、涂黑删除敏感内容、整理页面，然后导出完成的 PDF。可以从左侧边栏打开它，或在聊天输入框中点击 **PDF Studio**，将其显示在对话旁。项目保存在你的 DSH 配置中，下次打开面板时即可继续使用。
 
@@ -34,9 +34,9 @@ PDF Studio 是 DeepSeek Harness 中一个简洁的本地优先 PDF 工作区。�
 ## 你可以做什么
 
 - **打开任意文件，直接拖入。** 从磁盘选择 PDF，或将其拖入文件库。**新建空白 PDF** 会创建一个单页 A4 项目。
-- **编辑已有文本。** 选择 **编辑文本**，点击页面上的任意水平文本行并输入。PDF Studio 会采样周围的背景色和文字颜色，尽可能沿用字号与字重，并在该行上放置一个真实的文本标注。较长的编辑内容会在文本框内换行，而不会重新排版页面其余部分。对于扫描页，请先运行 OCR，识别出的文字便可以通过同样的方式编辑。
-- **实时添加标注。** 添加文本框、高亮标记、矩形、**删除线**、**下划线**、**便签**以及用于签名的手绘笔迹。便签会导出为标准 PDF 便签批注。文本会自动换行，使用内置的 Noto Sans，并支持拉丁字母、西里尔字母和希腊字母。
-- **识别扫描文本（OCR）。** 打开 **OCR** 面板，选择英语、俄语或两者，然后识别当前页面或整个文档。Tesseract 使用内置模型在本地运行；识别出的文字可以编辑、在应用内搜索，并会作为不可见文本层导出，因此其他 PDF 工具也能搜索识别结果。
+- **编辑已有文本。** 选择 **编辑文本**，点击页面上的任意水平文本行并输入。PDF Studio 会采样周围的背景色和文字颜色，尽可能沿用字号与字重，并在该行上放置一个真实的文本标注。较长的编辑内容会在文本框内换行，而不会重新排版页面其余部分。对于扫描页，请先运行 OCR，识别出的文本行便可以通过同样的方式编辑。
+- **实时添加标注。** 添加文本框、高亮标记、矩形、**删除线**、**下划线**、**便签**以及用于签名的手绘笔迹。便签会导出为标准 PDF 便签批注。文本会自动换行，可使用五种内置字体（Noto Sans、Noto Serif、Liberation Serif、Liberation Mono、Liberation Sans Narrow），并支持粗体、斜体、下划线、删除线、对齐以及拉丁字母、西里尔字母和希腊字母。自定义颜色会在检查器内打开 HSL 面板，而不会弹出到侧边栏之外。单独的 **下划线** 和 **删除线** 工具可在页面任意位置绘制独立的线条。
+- **识别扫描文本（OCR）。** 打开 **OCR** 面板，选择英语、俄语或两者，然后识别当前页面或整个文档。Tesseract 使用内置模型在本地运行。OCR 会把单词组合成行；识别完成后会自动选中 **编辑文本**，点击任意识别出的文本块即可编辑整行。识别出的文字可在应用内搜索，并会作为不可见文本层导出，因此其他 PDF 工具也能搜索识别结果。
 - **填写 PDF 表单。** 导入 PDF 时，PDF Studio 会发现 AcroForm 字段。打开 **表单** 面板，填写文本字段、复选框、单选按钮组和下拉列表。填写值会写入表单并在导出时扁平化，因此复制页面时它们仍会保留，在其他阅读器中也能正确打开。
 - **真正移除内容。** 使用 **涂黑删除** 工具标记区域，检查深色方块，然后选择 **应用涂黑删除**。受影响的页面会扁平化为图片，原始页面内容会从导出中移除，因此被标记的内容无法再被提取。如果页面上还有其他需要保持可选中的文字，请先阅读下方的涂黑删除说明。
 - **搜索每一页。** **搜索** 面板会搜索整个文档中的原生文本和不可见的 OCR 文本，并跳转到匹配段落，同时在页面上高亮显示。
@@ -84,9 +84,9 @@ PDF Studio 是 DeepSeek Harness 中一个简洁的本地优先 PDF 工作区。�
 
 1. 打开 **OCR** 面板并选择语言：英语、俄语或英语 + 俄语。
 2. 点击 **识别此页** 或 **识别所有页面**。识别通过 Tesseract.js 和内置模型运行；不会使用网络。
-3. 识别出的文字可用 **编辑文本** 编辑、可在应用内搜索，并会成为预览和导出中不可见文本层的一部分。
+3. 识别完成后会自动选中 **编辑文本**。点击任意识别出的行即可编辑整个文本块；OCR 按行组合单词，不会为每个单词创建单独目标。识别出的文字可在应用内搜索，并会成为预览和导出中不可见文本层的一部分。
 
-首次识别每页需要几秒钟；之后的页面会复用已预热的 OCR 引擎。解压后的语言数据缓存在 `$DSH_HOME/pdf-studio/.ocr-cache`。可以在同一面板中移除单页或整个项目的文本层。OCR 仅涵盖英语和俄语（拉丁字母和西里尔字母）；内置的 Noto Sans 字体无法嵌入 CJK 文本，因此不包含中文 OCR。
+首次识别每页需要几秒钟；之后的页面会复用已预热的 OCR 引擎。解压后的语言数据缓存在 `$DSH_HOME/pdf-studio/.ocr-cache`。可以在同一面板中移除单页或整个项目的文本层。OCR 仅涵盖英语和俄语（拉丁字母和西里尔字母）；内置字体无法嵌入 CJK 文本，因此不包含中文 OCR。
 
 ### 表单
 
@@ -246,11 +246,11 @@ PDF Studio 根据显式的页面列表，以及标注、表单值和 OCR 文本�
 
 - **它不会重写已有的 PDF 文本。** **编辑文本**会在采样的背景遮盖层上放置一个真实的文本标注；原始文本仍保留在下层，并且依然可搜索、可提取。文本框、高亮、矩形、线条、便签和手绘笔迹同样是覆盖层。
 - **文本编辑按行进行，且仅支持水平文本。** 较长的编辑内容会在文本框内换行，而不会重排周围的页面内容。扫描页只有在运行 OCR 之后才能编辑。
-- **OCR 在本地运行，但仅限英语和俄语。** 内置的 Tesseract 模型覆盖拉丁字母和西里尔字母；由于内置的 Noto Sans 字体无法嵌入 CJK 文本，因此不包含中文 OCR。表情符号和 CJK 标注文本在导出时仍会被替换为 `?`。
+- **OCR 在本地运行，但仅限英语和俄语。** 内置的 Tesseract 模型覆盖拉丁字母和西里尔字母；由于内置字体无法嵌入 CJK 文本，因此不包含中文 OCR。表情符号和 CJK 标注文本在导出时仍会被替换为 `?`。
 - **应用涂黑删除会将整个页面扁平化。** 被标记的内容会从导出中物理移除，但页面会变成图片，页面上的所有文字都将无法选中或搜索——包括未被标记的文字。仅添加涂黑标记并不会移除内容。
 - **表单值在导出时扁平化。** 导出的 PDF 包含的是静态外观，而不是可交互的 AcroForm 字段。表单面板不会填写签名字段；请使用 **绘制** 绘制签名，或在其他地方签名。
 - **受密码保护的 PDF 会被拒绝。** 请移除密码后重新导入该文件。
-- **标注文本使用内置的 Noto Sans。** 支持拉丁字母、西里尔字母和希腊字母。表情符号和 CJK 字符在导出时会被替换为 `?`。
+- **标注文本可使用五种内置字体**（Noto Sans、Noto Serif、Liberation Serif、Liberation Mono、Liberation Sans Narrow）。支持拉丁字母、西里尔字母和希腊字母。表情符号和 CJK 字符在导出时会被替换为 `?`。
 - **缩略图只显示基础页面。** 标注会实时显示在画布和导出的 PDF 中。
 
 ### 限制
@@ -264,6 +264,7 @@ PDF Studio 根据显式的页面列表，以及标注、表单值和 OCR 文本�
 | 每页 OCR 词数 | 20,000 |
 | 每个项目的表单字段数 | 5,000 |
 | OCR 语言 | `eng`、`rus`、`eng+rus` |
+| 文本字体族 | Noto Sans、Noto Serif、Liberation Serif、Liberation Mono、Liberation Sans Narrow |
 | 已应用的涂黑删除 | 受影响页面扁平化为 200 DPI 图像 |
 | 存储的项目 JSON | 8 MB |
 | 图像标注 | PNG 和 JPEG |
@@ -326,7 +327,7 @@ flowchart LR
   Agent["Agent tools<br/>pdf_studio_*"] --> Service["PdfStudioService"]
   API --> Service
   Service --> Library[("Project library<br/>project.json + sources")]
-  Service --> Builder["pdf-lib + Noto Sans<br/>page materializer"]
+  Service --> Builder["pdf-lib + bundled fonts<br/>page materializer"]
   Service --> OCR["Tesseract.js + bundled<br/>eng/rus models"]
   Service --> Render["PDF.js + @napi-rs/canvas<br/>page rasterizer"]
   UI --> Worker["PDF.js worker + cMaps<br/>/pdf-studio-assets"]
@@ -387,7 +388,7 @@ dsh-pdf-studio/
 │   └── client/       library screen, editor, annotation layer, OCR/Form/Search panels, locales, styles
 ├── assets/
 │   ├── ocr/          Tesseract eng/rus models and LSTM core
-│   ├── fonts/        bundled Noto Sans (OFL)
+│   ├── fonts/        bundled text fonts: Noto Sans, Noto Serif, Liberation (OFL)
 │   └── pdfjs/        worker, cMaps, standard fonts, WASM decoders
 ├── docs/             plugin detail image + README renders
 ├── examples/         sample input, stamp, and annotated output
@@ -408,7 +409,8 @@ PDF Studio 得益于出色的开源工作：
 - [Tesseract.js](https://github.com/naptha/tesseract.js) 和 [tesseract.js-core](https://github.com/naptha/tesseract.js-core) — 本地 OCR 引擎（Apache-2.0）
 - [Tesseract traineddata](https://github.com/tesseract-ocr/tessdata_best) — 内置的英语和俄语 OCR 模型（Apache-2.0）
 - [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) — 用于 OCR 和涂黑删除的服务端页面栅格化（MIT）
-- [Noto Sans](https://github.com/notofonts/noto-fonts) — 标注和界面字体覆盖（SIL OFL 1.1）
+- [Noto Sans](https://github.com/notofonts/noto-fonts) 和 [Noto Serif](https://github.com/notofonts/noto-fonts) — 文本和界面字体覆盖（SIL OFL 1.1）
+- [Liberation Fonts](https://github.com/liberationfonts/liberation-fonts) — Liberation Serif、Mono 和 Sans Narrow 字体族（SIL OFL 1.1）
 
 完整的署名信息见[第三方声明](THIRD_PARTY_NOTICES.md)和 [licenses](licenses) 目录。
 

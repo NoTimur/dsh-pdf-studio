@@ -1,6 +1,6 @@
 {
   "name": "dsh-pdf-studio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "PDF Studio — a private, local-first PDF editor for DeepSeek Harness: edit existing text, run local OCR, fill PDF forms, apply real redactions, annotate, sign, organize pages, merge documents, and export finished PDFs without leaving the app.",
   "private": false,
   "type": "module",

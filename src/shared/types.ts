@@ -44,6 +44,10 @@ export interface AnnotationBase {
   opacity?: number
 }
 
+/** Bundled text families. `sans` is the default and the OCR text-layer font. */
+export const FONT_FAMILIES = ['sans', 'serif', 'classic', 'mono', 'condensed'] as const
+export type FontFamily = (typeof FONT_FAMILIES)[number]
+
 export interface TextAnnotation extends AnnotationBase {
   type: 'text'
   text: string
@@ -51,6 +55,9 @@ export interface TextAnnotation extends AnnotationBase {
   color: string
   bold?: boolean
   italic?: boolean
+  fontFamily?: FontFamily
+  underline?: boolean
+  strikethrough?: boolean
   align?: 'left' | 'center' | 'right'
   /** Opaque cover painted behind replacement text, matched from the source page. */
   background?: string
@@ -130,6 +137,8 @@ export interface OcrWord {
   height: number
   /** Tesseract confidence from 0 to 100. */
   confidence: number
+  /** Zero-based OCR line index, used to rebuild editable lines from words. */
+  line?: number
 }
 
 /** The OCR text layer of one page. */

@@ -4,10 +4,12 @@ import {
   A4_HEIGHT,
   A4_WIDTH,
   ALLOWED_ROTATIONS,
+  FONT_FAMILIES,
   MAX_ANNOTATIONS,
   MAX_INK_POINTS,
   MAX_PAGES,
   type Annotation,
+  type FontFamily,
   type FormField,
   type HighlightAnnotation,
   type ImageAnnotation,
@@ -179,6 +181,13 @@ function validateAnnotation(value: unknown): Annotation {
         sourceItemIndex = finiteNumber(value.sourceItemIndex, 'Text source item index', 0, 100000)
         if (!Number.isInteger(sourceItemIndex)) invalid('Text source item index must be an integer.')
       }
+      let fontFamily: FontFamily | undefined
+      if (value.fontFamily !== undefined) {
+        if (typeof value.fontFamily !== 'string' || !(FONT_FAMILIES as readonly string[]).includes(value.fontFamily)) {
+          invalid('Text font family must be sans, serif, classic, mono, or condensed.')
+        }
+        fontFamily = value.fontFamily as FontFamily
+      }
       const text: TextAnnotation = {
         ...base,
         type: 'text',
@@ -187,6 +196,9 @@ function validateAnnotation(value: unknown): Annotation {
         color: colorHex(value.color, 'Text color'),
         ...value.bold === true ? { bold: true } : {},
         ...value.italic === true ? { italic: true } : {},
+        ...fontFamily === undefined ? {} : { fontFamily },
+        ...value.underline === true ? { underline: true } : {},
+        ...value.strikethrough === true ? { strikethrough: true } : {},
         ...value.align === 'center' || value.align === 'right' ? { align: value.align } : {},
         ...value.background === undefined || value.background === null
           ? {}
@@ -309,6 +321,9 @@ function validateOcrPages(value: unknown, pageById: Map<string, PageInfo>): OcrP
         width: finiteNumber(word.width, `OCR word ${wordIndex + 1} width`, 0, MAX_PAGE_EDGE),
         height: finiteNumber(word.height, `OCR word ${wordIndex + 1} height`, 0, MAX_PAGE_EDGE),
         confidence: finiteNumber(word.confidence, `OCR word ${wordIndex + 1} confidence`, 0, 100),
+        ...typeof word.line === 'number' && Number.isInteger(word.line) && word.line >= 0 && word.line <= 100000
+          ? { line: word.line }
+          : {},
       }
     })
     return { pageId, language: entry.language, words, createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : new Date().toISOString() }

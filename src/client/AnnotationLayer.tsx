@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { sourceUrl } from './api'
-import type { Point, Rect, Tool, ToolDefaults } from './editor-types'
+import { FONT_FAMILY_CSS, type Point, type Rect, type Tool, type ToolDefaults } from './editor-types'
 import type { PdfStudioLocaleKey, PdfStudioTranslate } from './locales'
 import { pageDisplaySize, resizeAnnotation, translateAnnotation } from '../shared/model'
 import type { Annotation, PageInfo } from '../shared/types'
@@ -448,8 +448,13 @@ function AnnotationView({ annotation, scale, projectId, pageWidth, pageHeight }:
           fontSize: `${annotation.fontSize * scale}px`,
           lineHeight: 1.35,
           color: annotation.color,
+          fontFamily: FONT_FAMILY_CSS[annotation.fontFamily ?? 'sans'],
           fontWeight: annotation.bold === true ? 700 : 400,
           fontStyle: annotation.italic === true ? 'italic' : 'normal',
+          textDecorationLine: [
+            annotation.underline === true ? 'underline' : '',
+            annotation.strikethrough === true ? 'line-through' : '',
+          ].filter(Boolean).join(' ') || 'none',
           textAlign: annotation.align ?? 'left',
           opacity: annotation.opacity ?? 1,
         }}
@@ -584,8 +589,13 @@ function TextEditorOverlay({ annotation, scale, t, onCancel, onCommit }: {
         lineHeight: 1.35,
         color: annotation.color,
         ...annotation.background === undefined ? {} : { backgroundColor: annotation.background },
+        fontFamily: FONT_FAMILY_CSS[annotation.fontFamily ?? 'sans'],
         fontWeight: annotation.bold === true ? 700 : 400,
         fontStyle: annotation.italic === true ? 'italic' : 'normal',
+        textDecorationLine: [
+          annotation.underline === true ? 'underline' : '',
+          annotation.strikethrough === true ? 'line-through' : '',
+        ].filter(Boolean).join(' ') || 'none',
         textAlign: annotation.align ?? 'left',
         opacity: annotation.opacity ?? 1,
       }}

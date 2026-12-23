@@ -28,6 +28,22 @@ export const STYLES = `
   font-style: italic;
   font-display: swap;
 }
+@font-face { font-family: "PDF Studio Serif"; src: url("/pdf-studio-assets/fonts/NotoSerif-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Serif"; src: url("/pdf-studio-assets/fonts/NotoSerif-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Serif"; src: url("/pdf-studio-assets/fonts/NotoSerif-Italic.ttf") format("truetype"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "PDF Studio Serif"; src: url("/pdf-studio-assets/fonts/NotoSerif-BoldItalic.ttf") format("truetype"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "PDF Studio Classic"; src: url("/pdf-studio-assets/fonts/LiberationSerif-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Classic"; src: url("/pdf-studio-assets/fonts/LiberationSerif-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Classic"; src: url("/pdf-studio-assets/fonts/LiberationSerif-Italic.ttf") format("truetype"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "PDF Studio Classic"; src: url("/pdf-studio-assets/fonts/LiberationSerif-BoldItalic.ttf") format("truetype"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "PDF Studio Mono"; src: url("/pdf-studio-assets/fonts/LiberationMono-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Mono"; src: url("/pdf-studio-assets/fonts/LiberationMono-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Mono"; src: url("/pdf-studio-assets/fonts/LiberationMono-Italic.ttf") format("truetype"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "PDF Studio Mono"; src: url("/pdf-studio-assets/fonts/LiberationMono-BoldItalic.ttf") format("truetype"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "PDF Studio Condensed"; src: url("/pdf-studio-assets/fonts/LiberationSansNarrow-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Condensed"; src: url("/pdf-studio-assets/fonts/LiberationSansNarrow-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "PDF Studio Condensed"; src: url("/pdf-studio-assets/fonts/LiberationSansNarrow-Italic.ttf") format("truetype"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "PDF Studio Condensed"; src: url("/pdf-studio-assets/fonts/LiberationSansNarrow-BoldItalic.ttf") format("truetype"); font-weight: 700; font-style: italic; font-display: swap; }
 
 .pdfs-page {
   --pdfs-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -1022,6 +1038,7 @@ button.pdfs-save-status.is-error:hover { background: color-mix(in srgb, var(--ds
 .pdfs-color-custom {
   position: relative;
   display: inline-flex;
+  padding: 0;
   width: 26px;
   height: 26px;
   overflow: hidden;
@@ -1040,6 +1057,42 @@ button.pdfs-save-status.is-error:hover { background: color-mix(in srgb, var(--ds
   background: transparent;
   cursor: pointer;
 }
+.pdfs-color-custom.is-active,
+.pdfs-color-custom:focus-visible {
+  outline: 2px solid var(--pdfs-paper-accent);
+  outline-offset: 2px;
+}
+.pdfs-color-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.pdfs-color-picker-head { display: flex; align-items: center; gap: 8px; }
+.pdfs-color-preview {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+}
+.pdfs-color-hex { flex: 1; color: var(--dsw-alias-label-secondary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.pdfs-color-slider {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.pdfs-color-slider input { width: 100%; min-width: 0; margin: 0; accent-color: var(--dsw-alias-brand-primary); }
+.pdfs-color-slider output { color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; text-align: right; }
 .pdfs-range-row { display: flex; align-items: center; gap: 9px; width: 100%; }
 .pdfs-range-row input[type='range'] { flex: 1; min-width: 0; height: 20px; margin: 0; accent-color: var(--dsw-alias-brand-primary); cursor: pointer; }
 .pdfs-range-value { flex: none; min-width: 42px; color: var(--dsw-alias-label-secondary); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }

@@ -34,9 +34,14 @@ Apache-2.0 text are included in those directories.
 | Component | License |
 | --- | --- |
 | [Noto Sans](https://github.com/notofonts/noto-fonts) Regular, Bold, Italic, Bold Italic | SIL Open Font License 1.1 |
+| [Noto Serif](https://github.com/notofonts/noto-fonts) Regular, Bold, Italic, Bold Italic | SIL Open Font License 1.1 |
+| [Liberation](https://github.com/liberationfonts/liberation-fonts) Serif, Mono, Sans Narrow (regular, bold, italic, bold italic) | SIL Open Font License 1.1 |
 
-The OFL text is in [assets/fonts/OFL.txt](assets/fonts/OFL.txt) and
-[licenses/NotoSans-OFL.txt](licenses/NotoSans-OFL.txt).
+The OFL texts are in [assets/fonts/OFL.txt](assets/fonts/OFL.txt),
+[assets/fonts/OFL-Liberation.txt](assets/fonts/OFL-Liberation.txt),
+[licenses/NotoSans-OFL.txt](licenses/NotoSans-OFL.txt),
+[licenses/NotoSerif-OFL.txt](licenses/NotoSerif-OFL.txt), and
+[licenses/Liberation-OFL.txt](licenses/Liberation-OFL.txt).
 
 ## OCR models and page rasterization
 

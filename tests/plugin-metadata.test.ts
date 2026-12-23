@@ -67,6 +67,11 @@ test('the packed surface includes every asset needed at runtime', async () => {
     'assets/fonts/NotoSans-Italic.ttf',
     'assets/fonts/NotoSans-BoldItalic.ttf',
     'assets/fonts/OFL.txt',
+    'assets/fonts/OFL-Liberation.txt',
+    'assets/fonts/NotoSerif-Regular.ttf',
+    'assets/fonts/LiberationSerif-Regular.ttf',
+    'assets/fonts/LiberationMono-Regular.ttf',
+    'assets/fonts/LiberationSansNarrow-Regular.ttf',
     'assets/pdfjs/pdf.worker.min.mjs',
     'assets/pdfjs/cmaps/Adobe-Japan1-UCS2.bcmap',
     'assets/pdfjs/standard_fonts/FoxitFixed.pfb',
@@ -84,6 +89,8 @@ test('the packed surface includes every asset needed at runtime', async () => {
     'licenses/tesseract.js-core-LICENSE.txt',
     'licenses/napi-rs-canvas-LICENSE.txt',
     'licenses/tessdata-LICENSE.txt',
+    'licenses/Liberation-OFL.txt',
+    'licenses/NotoSerif-OFL.txt',
   ]) {
     assert.equal(await exists(path(runtime)), true, `${runtime} is part of the package surface`)
   }
